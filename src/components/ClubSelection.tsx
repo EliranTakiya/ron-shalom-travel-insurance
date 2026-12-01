@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { clubs } from "@/components/ClubBenefits";
+import { clubs, writeClubs, type ClubChoice } from "@/lib/club-selection";
 import type { ClubId } from "@/lib/club-benefits";
 
 export default function ClubSelection({
@@ -13,9 +13,12 @@ export default function ClubSelection({
   onBack: () => void;
 }) {
   const router = useRouter();
-  const [club, setClub] = useState<ClubId | "">("");
-  const [answer, setAnswer] = useState<boolean | null>(null);
-  const [questionOpen, setQuestionOpen] = useState(false);
+  const [selected, setSelected] = useState<ClubId[]>([]);
+  const [answers, setAnswers] = useState<Partial<Record<ClubId, boolean>>>({});
+  const [questionIndex, setQuestionIndex] = useState<number | null>(null);
+  const [missingAdult, setMissingAdult] = useState(false);
+  const questions = selected.filter((id) => ["teachers", "hitechzone", "elal"].includes(id));
+  const club = questionIndex === null ? null : questions[questionIndex];
   const question =
     club === "teachers"
       ? "האם תרכשו את הביטוח באמצעות כרטיס מועדון ארגון המורים?"
@@ -24,18 +27,27 @@ export default function ClubSelection({
         : club === "elal"
           ? "קבלת ההטבה מותנית ברכישת כרטיס טיסה מאל על. האם להשתמש בהטבה?"
           : "";
-  const answerKey =
-    club === "teachers"
-      ? "clubCardConfirmed"
-      : club === "hitechzone"
-        ? "calConfirmed"
-        : "elalEligible";
-  const submit = (value: boolean | null = answer) => {
-    if (!tripParams || !club || (question && value === null)) return;
+  const submit = (values: Partial<Record<ClubId, boolean>>) => {
+    if (!tripParams) return;
     const params = new URLSearchParams(tripParams);
-    params.set("club", club);
-    if (question && value !== null) params.set(answerKey, String(value));
+    const choices: ClubChoice[] = selected.map((id) => ({
+      club: id,
+      flags: id === "teachers" ? { clubCardConfirmed: values[id] }
+        : id === "hitechzone" ? { calConfirmed: values[id] }
+          : id === "elal" ? { elalEligible: values[id] } : {},
+    }));
+    writeClubs(params, choices);
     router.push(`/results/?${params.toString()}`);
+  };
+  const respond = (value: boolean) => {
+    if (questionIndex === null || !club) return;
+    const next = { ...answers, [club]: value };
+    setAnswers(next);
+    if (questionIndex + 1 < questions.length) setQuestionIndex(questionIndex + 1);
+    else {
+      setQuestionIndex(null);
+      submit(next);
+    }
   };
   return (
     <div id="club-member" className="scroll-mt-24">
@@ -45,32 +57,34 @@ export default function ClubSelection({
           יש לחזור להרחבות ולהשלים את ההשוואה לפני בחירת מועדון.
         </p>
       )}
-      <label
-        htmlFor="club-select"
-        className="mt-5 block font-medium text-gray-700"
-      >
-        בחרו מועדון
-      </label>
-      <select
-        id="club-select"
-        value={club}
-        onChange={(event) => {
-          setClub(event.target.value as ClubId | "");
-          setAnswer(null);
-        }}
-        className="mt-2 w-full rounded-xl border border-gray-300 bg-white p-4"
-      >
-        <option value="">בחרו מועדון...</option>
+      <fieldset className="mt-5">
+        <legend className="font-medium text-gray-700">בחרו את כל המועדונים שבהם אתם חברים</legend>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {clubs.map((item) => (
-          <option key={item.id} value={item.id}>
+          <label key={item.id} className="flex items-center gap-3 rounded-lg border border-gray-300 bg-white p-3">
+            <input type="checkbox" checked={selected.includes(item.id)} onChange={(event) => {
+              setSelected(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id));
+              setAnswers({});
+            }} />
             {item.name}
-          </option>
+          </label>
         ))}
-      </select>
+        </div>
+      </fieldset>
       <button
         type="button"
-        disabled={!club || !tripParams}
-        onClick={() => (question ? setQuestionOpen(true) : submit())}
+        disabled={!tripParams}
+        onClick={() => {
+          const params = new URLSearchParams(tripParams);
+          const adultAges = (params.get("adultAges") ?? "").split(",").filter(Boolean).map(Number);
+          if (selected.includes("teachers") && !adultAges.some((age) => Number.isInteger(age) && age >= 18)) {
+            setMissingAdult(true);
+            return;
+          }
+          setAnswers({});
+          if (questions.length) setQuestionIndex(0);
+          else submit({});
+        }}
         className="mt-6 w-full rounded-xl bg-green-600 py-4 text-lg font-bold text-white disabled:bg-gray-300"
       >
         הצג הצעות ביטוח
@@ -82,7 +96,16 @@ export default function ClubSelection({
       >
         חזרה להרחבות
       </button>
-      {questionOpen && (
+      {missingAdult && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="teacher-adult-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h3 id="teacher-adult-title" className="text-lg font-bold">נדרש בגיר בעל כרטיס</h3>
+            <p className="mt-3 text-gray-700">כדי לקבל הצעה עם הטבת ארגון המורים, אחד הנוסעים חייב להיות בגיר בעל כרטיס.</p>
+            <button type="button" onClick={() => setMissingAdult(false)} className="mt-5 w-full rounded-lg bg-blue-700 p-3 font-bold text-white">הבנתי</button>
+          </section>
+        </div>
+      )}
+      {questionIndex !== null && club && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4">
           <section
             role="dialog"
@@ -102,22 +125,14 @@ export default function ClubSelection({
             <div className="mt-5 flex gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  setAnswer(true);
-                  setQuestionOpen(false);
-                  submit(true);
-                }}
+                onClick={() => respond(true)}
                 className="flex-1 rounded-lg bg-green-600 p-3 font-bold text-white"
               >
                 כן
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setAnswer(false);
-                  setQuestionOpen(false);
-                  submit(false);
-                }}
+                onClick={() => respond(false)}
                 className="flex-1 rounded-lg border border-gray-300 p-3 font-bold"
               >
                 לא
@@ -125,7 +140,7 @@ export default function ClubSelection({
             </div>
             <button
               type="button"
-              onClick={() => setQuestionOpen(false)}
+              onClick={() => setQuestionIndex(null)}
               className="mt-3 w-full p-2 text-sm underline"
             >
               חזרה לבחירת מועדון

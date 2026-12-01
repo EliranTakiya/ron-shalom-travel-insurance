@@ -525,14 +525,15 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           let coverageDays = duration;
           let eligibleDays = duration - 8;
           if (
-            ["extremeSports", "extreme-sports"].includes(id) &&
-            insurerId !== "passportcard"
+            ["ski", "winter-sports"].includes(id) ||
+            (["extremeSports", "extreme-sports"].includes(id) && insurerId !== "passportcard")
           ) {
+            const isSki = ["ski", "winter-sports"].includes(id);
             const start = Date.parse(
-              `${input.extremeSportsStart || input.departure}T00:00:00Z`,
+              `${(isSki ? input.skiStart : input.extremeSportsStart) || input.departure}T00:00:00Z`,
             );
             const end = Date.parse(
-              `${input.extremeSportsEnd || input.returnDate}T00:00:00Z`,
+              `${(isSki ? input.skiEnd : input.extremeSportsEnd) || input.returnDate}T00:00:00Z`,
             );
             const departure = Date.parse(`${input.departure}T00:00:00Z`);
             const returnDate = Date.parse(`${input.returnDate}T00:00:00Z`);
@@ -638,6 +639,23 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
             quote.priceLines
               ?.filter((line) => line.id === id && !line.includedInBase)
               .reduce((sum, line) => sum + cents(line.amount), 0) ?? 0;
+          const allocatedRemaining = paid.map((index) => {
+            const id = lines[index].id;
+            const originalAmounts = passengerQuotes.map((passenger) => passengerLine(passenger.originalPassenger, id));
+            const amounts = passengerQuotes.map((passenger) => passengerLine(passenger.remainingPassenger, id));
+            let difference = cents(lines[index].amount) - amounts.reduce((sum, amount) => sum + amount, 0);
+            if (Math.abs(difference) > passengerQuotes.length) return null;
+            for (let passengerIndex = 0; passengerIndex < amounts.length && difference !== 0; passengerIndex++) {
+              if (difference > 0 && amounts[passengerIndex] < originalAmounts[passengerIndex]) {
+                amounts[passengerIndex]++;
+                difference--;
+              } else if (difference < 0 && amounts[passengerIndex] > 0) {
+                amounts[passengerIndex]--;
+                difference++;
+              }
+            }
+            return difference === 0 ? amounts : null;
+          });
           const reconstructable =
             daysCalculated &&
             !otherAddonsUnimplemented &&
@@ -654,22 +672,13 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
                   (sum, passenger) =>
                     sum + passengerLine(passenger.originalPassenger, id),
                   0,
-                ) === cents(original.priceLines?.[index].amount ?? 0) &&
-                passengerQuotes.reduce(
-                  (sum, passenger) =>
-                    sum + passengerLine(passenger.remainingPassenger, id),
-                  0,
-                ) === cents(lines[index].amount)
+                ) === cents(original.priceLines?.[index].amount ?? 0)
               );
-            });
+            }) && allocatedRemaining.every((amounts) => amounts !== null);
           if (reconstructable) {
-            const eligibleAmounts = paid.map((index) =>
-              passengerQuotes.reduce(
-                (sum, passenger, passengerIndex) =>
-                  sum +
-                  (eligiblePassengers[passengerIndex]
-                    ? passengerLine(passenger.remainingPassenger, lines[index].id)
-                    : 0),
+            const eligibleAmounts = allocatedRemaining.map((amounts) =>
+              (amounts ?? []).reduce(
+                (sum, amount, passengerIndex) => sum + (eligiblePassengers[passengerIndex] ? amount : 0),
                 0,
               ),
             );
@@ -790,6 +799,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           const eligible = selected.filter((index) =>
             baggageIndexes.includes(index),
           );
+          if (eligible.length === 0) continue;
           const partial = quoteFor("migdal", {
             ...input,
             passengerSelections: {
@@ -816,6 +826,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           const passengerQuotes = input.ages.map((age) => quoteFor("migdal", {
             ...input,
             ages: [age],
+            planSelectionAges: input.planSelectionAges ?? input.ages,
             selectedAddons: ["extremeSports"],
             passengerSelections: undefined,
             baggagePassengerCount: 0,

@@ -3,8 +3,9 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useEffect, useState } from "react";
 import { addonsForInsurer, limitedCoverages, missingCoverages, parsePassengerSelections } from "@/lib/coverage-selection";
-import ClubBenefitsDetails, { clubs, readClub } from "@/components/ClubBenefits";
-import { calculateClubBenefits, type ClubBenefits } from "@/lib/club-benefits";
+import ClubBenefitsDetails from "@/components/ClubBenefits";
+import { clubs, compareClubQuotes, readClub } from "@/lib/club-selection";
+import { type ClubBenefits } from "@/lib/club-benefits";
 import { countries } from "@/lib/countries";
 import { calculateDirectInsuranceQuote } from "@/lib/direct-insurance-pricing";
 import {
@@ -21,8 +22,8 @@ type InsuranceCompany = {
   name: string;
   price: number;
   quote: Quote;
+  comparison: ReturnType<typeof compareClubQuotes>;
   color: string;
-  recommended: boolean;
   includedAddons: string[];
   missingAddons: string[];
   details: {
@@ -84,7 +85,7 @@ const addonNames: Record<string, string> = {
 function ResultsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { club, flags } = readClub(searchParams);
+  const choices = readClub(searchParams);
 
   const destination = searchParams.get("destination") || "";
   const departure = searchParams.get("departure") || "";
@@ -126,6 +127,9 @@ function ResultsContent() {
     : [];
   const extremeSportsStart = searchParams.get("extremeSportsStart") || departure;
   const extremeSportsEnd = searchParams.get("extremeSportsEnd") || returnDate;
+  const skiStart = searchParams.get("skiStart") ?? undefined;
+  const skiEnd = searchParams.get("skiEnd") ?? undefined;
+  const skiDatesAbsent = !skiStart && !skiEnd;
   const removeThirdParty = searchParams.get("removeThirdParty") === "true";
   const removeRescue = searchParams.get("removeRescue") === "true";
 
@@ -141,11 +145,14 @@ function ResultsContent() {
     passengerSelections,
     extremeSportsStart,
     extremeSportsEnd,
+    skiStart,
+    skiEnd,
     removeThirdParty,
     removeRescue,
   };
   const migdalInput = { ...quoteInput, selectedAddons: addonsForInsurer(selectedAddons, "migdal") };
-  const migdalQuote = calculateClubBenefits("migdal", calculateMigdalQuote(migdalInput), migdalInput, club, flags);
+  const migdalComparison = compareClubQuotes("migdal", calculateMigdalQuote(migdalInput), migdalInput, choices);
+  const migdalQuote = migdalComparison.quote;
   const insurerIds: InsurerId[] = [
     "harel",
     "menora",
@@ -153,19 +160,21 @@ function ResultsContent() {
     "clal",
     "phoenix",
   ];
-  const quotesById: Record<string, Quote> = {
-    migdal: migdalQuote,
+  const comparisonsById = {
+    migdal: migdalComparison,
     direct: (() => {
       const input = { ...quoteInput, selectedAddons: addonsForInsurer(selectedAddons, "direct") };
-      return calculateClubBenefits("direct", calculateDirectInsuranceQuote(input), input, club, flags);
+      return compareClubQuotes("direct", calculateDirectInsuranceQuote(input), input, choices);
     })(),
     ...Object.fromEntries(
       insurerIds.map((id) => {
         const input = { ...quoteInput, selectedAddons: addonsForInsurer(selectedAddons, id) };
-        return [id, calculateClubBenefits(id, calculateInsurerQuote(id, input), input, club, flags)];
+        return [id, compareClubQuotes(id, calculateInsurerQuote(id, input), input, choices)];
       }),
     ),
   };
+  const comparisons: Record<string, ReturnType<typeof compareClubQuotes>> = comparisonsById;
+  const quotesById: Record<string, Quote> = Object.fromEntries(Object.entries(comparisons).map(([id, comparison]) => [id, comparison.quote]));
   const companyConfigs = [
     { id: "migdal", name: "מגדל", color: "bg-cyan-600" },
     { id: "harel", name: "הראל", color: "bg-red-700" },
@@ -186,8 +195,8 @@ function ResultsContent() {
         name,
         price: companyQuote.price,
         quote: companyQuote,
+        comparison: comparisons[id],
         color,
-        recommended: id === "passportcard",
         includedAddons: addonsForInsurer(selectedAddons, id),
         missingAddons: missingCoverages(selectedAddons, id),
         details: {
@@ -200,7 +209,9 @@ function ResultsContent() {
       }];
     },
   ).sort((first, second) => Number(first.missingAddons.length > 0) - Number(second.missingAddons.length > 0));
-  const lowestPrice = Math.min(...insuranceCompanies.map((company) => company.price));
+  const completeCompanies = insuranceCompanies.filter((company) => company.missingAddons.length === 0);
+  const comparisonIncomplete = Object.values(comparisons).some((comparison) => comparison.comparisonUncertain) || insuranceCompanies.length !== companyConfigs.length;
+  const lowestPrice = Math.min(...completeCompanies.map((company) => company.price));
   const missingCoverageNames = [...new Set(insuranceCompanies.flatMap((company) => company.missingAddons))]
     .map((id) => limitedCoverages[id].name);
   const unavailableQuotes = companyConfigs.flatMap(({ id, name }) => {
@@ -258,6 +269,8 @@ function ResultsContent() {
     const params = new URLSearchParams(searchParams.toString());
     params.set("companyId", company.id);
     params.set("company", company.name);
+    params.set("appliedClub", company.quote.benefits?.clubId ?? "");
+    params.set("quotedPrice", company.price.toFixed(2));
     return params;
   };
 
@@ -279,7 +292,7 @@ function ResultsContent() {
           <p className="mt-2 text-blue-100">
             מצאנו אפשרויות שמתאימות לנתוני הנסיעה שלך
           </p>
-          {club && <p className="mt-2 text-sm">מועדון: {clubs.find((item) => item.id === club)?.name}. הזכאות והמחיר כפופים לאימות מול חברת הביטוח.</p>}
+          {choices.length > 0 && <p className="mt-2 text-sm">מועדונים שנבחרו: {choices.map(({ club }) => clubs.find((item) => item.id === club)?.name).join(", ")}. הזכאות והמחיר כפופים לאימות מול חברת הביטוח.</p>}
         </div>
       </section>
 
@@ -399,10 +412,15 @@ function ResultsContent() {
                   {" · פספורטכארד מחייבת לפי כל ימי הנסיעה"}
                 </div>
               )}
+              {selectedAddons.includes("ski") && (
+                <div className="mt-2 text-xs text-gray-600">
+                  ימי סקי וספורט חורף: {formatDate(skiDatesAbsent ? departure : skiStart || "")} - {formatDate(skiDatesAbsent ? returnDate : skiEnd || "")}
+                </div>
+              )}
               {(removeThirdParty || removeRescue) && (
                 <div className="mt-2 flex flex-wrap gap-1 text-xs text-amber-800">
-                  {removeThirdParty && <span className="rounded-full bg-amber-100 px-2 py-1">צד ג׳ הוסר בבחירה{club === "teachers" ? "; נוסף בהטבת המועדון כמפורט בהצעות" : club === "hitechzone" ? "; בהראל נוסף במתנה" : ""}</span>}
-                  {removeRescue && <span className="rounded-full bg-amber-100 px-2 py-1">איתור וחילוץ הוסר בבחירה{club === "hot" ? "; בהראל ובמגדל נוסף במתנה" : club === "doctors" || club === "hitechzone" ? "; בהראל נוסף במתנה" : ""}</span>}
+                  {removeThirdParty && <span className="rounded-full bg-amber-100 px-2 py-1">צד ג׳ הוסר בבחירה; מתנות מפורטות בכל הצעה</span>}
+                  {removeRescue && <span className="rounded-full bg-amber-100 px-2 py-1">איתור וחילוץ הוסר בבחירה; מתנות מפורטות בכל הצעה</span>}
                 </div>
               )}
 
@@ -441,6 +459,7 @@ function ResultsContent() {
             </span>
           )}
         </div>
+        {comparisonIncomplete && <p role="alert" className="mb-5 bg-amber-100 p-3 font-bold text-amber-950">ההשוואה אינה מלאה: חלק מההנחות או ההצעות לא חושבו, ולכן לא ניתן לקבוע בוודאות את ההצעה הזולה ביותר. יש לברר מול חברות הביטוח.</p>}
 
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {insuranceCompanies.map((company, index) => (
@@ -451,10 +470,9 @@ function ResultsContent() {
               className="relative rounded-2xl bg-white p-6 shadow-md transition hover:-translate-y-1 hover:shadow-xl"
             >
               {company.missingAddons.length > 0 && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm font-bold text-amber-900">ללא כיסוי: {company.missingAddons.map((id) => limitedCoverages[id].name).join(", ")}</p>}
-              {(company.recommended || company.price === lowestPrice) && (
+              {!comparisonIncomplete && company.missingAddons.length === 0 && company.price === lowestPrice && (
                 <div className="mb-4 flex flex-wrap gap-2 text-sm font-bold">
-                  {company.recommended && <span className="rounded bg-yellow-100 px-2 py-1 text-yellow-900">מומלץ</span>}
-                  {company.price === lowestPrice && <span className="rounded bg-green-100 px-2 py-1 text-green-900">המחיר הנמוך ביותר</span>}
+                  <span className="rounded bg-green-100 px-2 py-1 text-green-900">המחיר הנמוך ביותר לכיסויים שנבחרו</span>
                 </div>
               )}
 
@@ -499,6 +517,10 @@ function ResultsContent() {
                   <p key={warning} className="mt-2 text-xs text-amber-700">{warning}</p>
                 ))}
                 <ClubBenefitsDetails benefits={company.quote.benefits} passengerCount={totalPassengers} />
+                {company.comparison.incomplete && <p role="alert" className="mt-3 bg-amber-100 p-3 text-sm font-bold text-amber-950">חלק מהטבות המועדונים לא חושבו; לא ניתן להבטיח שהמועדון המוצג הוא הזול ביותר.</p>}
+                {company.comparison.alternatives.some((alternative) => alternative.benefits?.clubId !== company.quote.benefits?.clubId && (alternative.benefits?.gifts.length ?? 0) > 0) && (
+                  <p className="mt-3 text-sm text-amber-900">הטבות וכיסויים של מועדונים אחרים אינם כלולים בהצעה המוצגת.</p>
+                )}
               </div>
 
               {/* Coverage */}

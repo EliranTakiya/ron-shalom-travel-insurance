@@ -15,6 +15,8 @@ export default function Home() {
   const [returnDate, setReturnDate] = useState("");
   const [extremeSportsStart, setExtremeSportsStart] = useState("");
   const [extremeSportsEnd, setExtremeSportsEnd] = useState("");
+  const [skiStart, setSkiStart] = useState("");
+  const [skiEnd, setSkiEnd] = useState("");
 
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
@@ -71,6 +73,8 @@ export default function Home() {
 
       setExtremeSportsStart(typeof data.extremeSportsStart === "string" ? data.extremeSportsStart : data.departure ?? "");
       setExtremeSportsEnd(typeof data.extremeSportsEnd === "string" ? data.extremeSportsEnd : data.returnDate ?? "");
+      setSkiStart(typeof data.skiStart === "string" ? data.skiStart : data.departure ?? "");
+      setSkiEnd(typeof data.skiEnd === "string" ? data.skiEnd : data.returnDate ?? "");
 
       if (typeof data.adults === "number") {
         setAdults(data.adults);
@@ -128,6 +132,8 @@ export default function Home() {
         returnDate,
         extremeSportsStart,
         extremeSportsEnd,
+        skiStart,
+        skiEnd,
         adults,
         children,
         babies,
@@ -154,6 +160,8 @@ export default function Home() {
     returnDate,
     extremeSportsStart,
     extremeSportsEnd,
+    skiStart,
+    skiEnd,
     adults,
     children,
     babies,
@@ -199,6 +207,8 @@ export default function Home() {
     setReturnDate("");
     setExtremeSportsStart("");
     setExtremeSportsEnd("");
+    setSkiStart("");
+    setSkiEnd("");
 
     setAdults(1);
     setChildren(0);
@@ -1092,6 +1102,10 @@ export default function Home() {
                   setExtremeSportsStart={setExtremeSportsStart}
                   extremeSportsEnd={extremeSportsEnd}
                   setExtremeSportsEnd={setExtremeSportsEnd}
+                  skiStart={skiStart}
+                  setSkiStart={setSkiStart}
+                  skiEnd={skiEnd}
+                  setSkiEnd={setSkiEnd}
                   adults={adults}
                   children={children}
                   babies={babies}

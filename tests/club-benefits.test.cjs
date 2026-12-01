@@ -548,7 +548,7 @@ test("teachers card discount is sequential after daily add-on discounts", () => 
     Math.round((without.price - withCard.price) * 100),
     Math.round(Math.round(without.price * 100) * 0.05),
   );
-  assert.equal(line(without, "extremeSports"), 14.55);
+  assert.equal(line(without, "extremeSports"), 13.09);
   assert.ok(withCard.benefits.messages.some((item) => item.message.includes("extremeSports for covered days")));
   consistent(withCard);
 });
@@ -733,16 +733,21 @@ test("teachers restore removed third-party coverage as a free gift", () => {
   consistent(result);
 });
 
-test("teachers do not guess an adult card holder or ambiguous rounded passenger costs", () => {
-  for (const data of [
-    input({ ages: [10, 17], selectedAddons: [], baggagePassengerCount: 0 }),
-    input({ ages: [30, 17], returnDate: "2026-01-09", selectedAddons: [], baggagePassengerCount: 0 }),
-  ]) {
-    const result = calculateClubBenefits("harel", quote("harel", data), data, "teachers");
-    assert.ok(result.benefits.messages.some((item) => item.message.includes("must be family")));
-    assert.ok(result.benefits.messages.some((item) => item.status === "unimplemented" && item.message.includes("additional-traveler")));
-    consistent(result);
-  }
+test("teachers require an adult card holder", () => {
+  const data = input({ ages: [10, 17], selectedAddons: [], baggagePassengerCount: 0 });
+  const result = calculateClubBenefits("harel", quote("harel", data), data, "teachers");
+  assert.ok(result.benefits.messages.some((item) => item.message.includes("must be family")));
+  assert.ok(result.benefits.messages.some((item) => item.status === "unimplemented" && item.message.includes("additional-traveler")));
+  consistent(result);
+});
+
+test("teachers reconcile rounding before discounting the additional child", () => {
+  const data = input({ ages: [30, 17], returnDate: "2026-01-09", selectedAddons: [], baggagePassengerCount: 0 });
+  const result = calculateClubBenefits("harel", quote("harel", data), data, "teachers");
+  assert.equal(result.price, 3.93);
+  assert.equal(result.benefits.messages.find((item) => item.message.startsWith("15% off eligible additional")).savings, 0.32);
+  assert.ok(!result.benefits.messages.some((item) => item.status === "unimplemented" && item.message.includes("additional-traveler")));
+  consistent(result);
 });
 
 test("teacher family condition is present even for invalid or stale quotes", () => {

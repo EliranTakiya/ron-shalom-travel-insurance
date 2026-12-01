@@ -1,4 +1,5 @@
 import { coveredAges, type PassengerSelections } from "@/lib/coverage-selection";
+import { skiCoverageDays } from "@/lib/ski-dates";
 
 export type InsurerId = "harel" | "menora" | "passportcard" | "clal" | "phoenix" | "direct";
 
@@ -13,6 +14,8 @@ export type InsurerQuoteInput = {
   passengerSelections?: PassengerSelections;
   extremeSportsStart?: string;
   extremeSportsEnd?: string;
+  skiStart?: string;
+  skiEnd?: string;
   removeThirdParty?: boolean;
   removeRescue?: boolean;
 };
@@ -244,7 +247,8 @@ const addonPrice = (
       }
       if (addon === "medical") {
         const price = byAge([
-          { from: 0, to: 17, price: 3.35 }, { from: 18, to: 60, price: 4.05 },
+          { from: 0, to: 17, price: 3.35 }, { from: 18, to: 50, price: 4.05 },
+          { from: 51, to: 60, price: 5 },
           { from: 61, to: 65, price: 6.25 }, { from: 66, to: 70, price: 6.5 },
           { from: 71, to: 75, price: 9 }, { from: 76, to: 85, price: 15 },
           { from: 86, to: 95, price: 22 },
@@ -516,6 +520,10 @@ export function calculateInsurerQuote(
   const sportsStartTimestamp = dateTimestamp(input.extremeSportsStart || input.departure);
   const sportsEndTimestamp = dateTimestamp(input.extremeSportsEnd || input.returnDate);
   const sportsCoverageDays = insurerId === "passportcard" ? durationDays : selectedSportsDays;
+  const skiDays = skiCoverageDays(input.departure, input.returnDate, input.skiStart, input.skiEnd);
+  if (selectedAddons.includes("ski") && skiDays === null) {
+    return errorQuote(insurerId, companyName, durationDays, "טווח תאריכי הסקי לא תקין או חורג מתאריכי הנסיעה.");
+  }
   if (
     input.selectedAddons.includes("extremeSports") &&
     insurerId !== "passportcard" &&
@@ -592,9 +600,8 @@ export function calculateInsurerQuote(
   const warnings: string[] = [];
 
   for (const addon of billedAddons) {
-    const addonDays = addon === "extremeSports" && insurerId !== "passportcard"
-      ? sportsCoverageDays ?? durationDays
-      : durationDays;
+    const addonDays = addon === "ski" ? skiDays ?? durationDays : addon === "extremeSports" && insurerId !== "passportcard"
+      ? sportsCoverageDays ?? durationDays : durationDays;
     const addonAges = addon === "devices" && !selectedAddons.includes("camera")
       ? input.ages.filter((_, index) => ["phone", "laptop"].some((id) => selectedAddons.includes(id) && (!input.passengerSelections?.[id as "phone" | "laptop"] || input.passengerSelections[id as "phone" | "laptop"]?.includes(index))))
       : coveredAges(input.ages, addon, input.passengerSelections, input.baggagePassengerCount);
@@ -647,6 +654,7 @@ export function calculateInsurerQuote(
     const lineDescription = [
       addonPrice(insurerId, addon, input.ages[0], isUsa, addonDays)?.coverage,
       addon === "extremeSports" && insurerId !== "passportcard" ? `כיסוי ל-${addonDays} ימים` : "",
+      addon === "ski" ? `כיסוי ל-${addonDays} ימים` : "",
     ].filter(Boolean).join("; ");
     priceLines.push({
       id: lineId,
@@ -662,7 +670,7 @@ export function calculateInsurerQuote(
   if (insurerId === "clal" && selectedAddons.includes("competitiveSports")) {
     warnings.push("המחיר חושב לפי ספורט תחרותי דרגה 1; דרגה 2 מתומחרת ב-$4.25 ליום.");
   }
-  if (selectedAddons.some((addon) => ["ski", "rentalCar"].includes(addon))) {
+  if (selectedAddons.includes("rentalCar")) {
     warnings.push("המחיר חושב עבור כל ימי הנסיעה בהרחבה זו.");
   }
   if (selectedAddons.includes("extremeSports") && insurerId === "passportcard") {

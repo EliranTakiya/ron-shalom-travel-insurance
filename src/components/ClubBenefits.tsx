@@ -1,42 +1,7 @@
 import type {
-  ClubBenefitFlags,
   ClubBenefits,
-  ClubId,
 } from "@/lib/club-benefits";
-
-export const clubs: { id: ClubId; name: string }[] = [
-  { id: "hever", name: "חבר" },
-  { id: "hot", name: "הוט" },
-  { id: "doctors", name: "יחד מועדון צרכנות לרופאים בע״מ" },
-  { id: "adif", name: "עדיף" },
-  { id: "teachers", name: "מועדון המורים" },
-  { id: "mami", name: "מאמי" },
-  { id: "uniq", name: "uniq" },
-  { id: "hitechzone", name: "הייטקזון" },
-  { id: "diners_cal", name: "דיינרס / כאל" },
-  { id: "elal", name: "אל על" },
-];
-
-export function readClub(params: Pick<URLSearchParams, "get">): {
-  club: ClubId | null;
-  flags: ClubBenefitFlags;
-} {
-  const club = clubs.find((item) => item.id === params.get("club"))?.id ?? null;
-  const answer = (key: string) =>
-    params.get(key) === "true"
-      ? true
-      : params.get(key) === "false"
-        ? false
-        : undefined;
-  return {
-    club,
-    flags: {
-      clubCardConfirmed: answer("clubCardConfirmed"),
-      calConfirmed: answer("calConfirmed"),
-      elalEligible: answer("elalEligible"),
-    },
-  };
-}
+import { clubs } from "@/lib/club-selection";
 
 function translate(message: string): string {
   const exact: Record<string, string> = {

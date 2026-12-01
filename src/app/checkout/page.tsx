@@ -8,8 +8,9 @@ import { countries } from "@/lib/countries";
 import { calculateDirectInsuranceQuote } from "@/lib/direct-insurance-pricing";
 import { calculateInsurerQuote, type InsurerId } from "@/lib/insurer-pricing";
 import { calculateMigdalQuote } from "@/lib/migdal-pricing";
-import { calculateClubBenefits, type ClubInsurerId } from "@/lib/club-benefits";
-import ClubBenefitsDetails, { clubs, readClub } from "@/components/ClubBenefits";
+import { type ClubInsurerId } from "@/lib/club-benefits";
+import ClubBenefitsDetails from "@/components/ClubBenefits";
+import { clubs, compareClubQuotes, readClub } from "@/lib/club-selection";
 
 const addonNames: Record<string, string> = {
   phone: "טלפון נייד",
@@ -41,7 +42,7 @@ const insurerLinks: Record<InsurerId | "migdal", string> = {
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
-  const { club, flags } = readClub(searchParams);
+  const choices = readClub(searchParams);
 
   const companyId = searchParams.get("companyId") || "migdal";
   const company = searchParams.get("company") || "לא נבחרה חברה";
@@ -95,6 +96,9 @@ function CheckoutContent() {
   const extremeSportsStart =
     searchParams.get("extremeSportsStart") || departure;
   const extremeSportsEnd = searchParams.get("extremeSportsEnd") || returnDate;
+  const skiStart = searchParams.get("skiStart") ?? undefined;
+  const skiEnd = searchParams.get("skiEnd") ?? undefined;
+  const skiDatesAbsent = !skiStart && !skiEnd;
   const removeThirdParty = searchParams.get("removeThirdParty") === "true";
   const removeRescue = searchParams.get("removeRescue") === "true";
 
@@ -109,6 +113,8 @@ function CheckoutContent() {
     passengerSelections: parsePassengerSelections(searchParams),
     extremeSportsStart,
     extremeSportsEnd,
+    skiStart,
+    skiEnd,
     removeThirdParty,
     removeRescue,
   };
@@ -126,7 +132,10 @@ function CheckoutContent() {
         ? calculateInsurerQuote(companyId as InsurerId, quoteInput)
         : calculateMigdalQuote(quoteInput);
   const validCompanyId: ClubInsurerId = companyId === "migdal" || companyId === "direct" || supportedInsurers.includes(companyId as InsurerId) ? companyId as ClubInsurerId : "migdal";
-  const quote = calculateClubBenefits(validCompanyId, originalQuote, quoteInput, club, flags);
+  const comparison = compareClubQuotes(validCompanyId, originalQuote, quoteInput, choices);
+  const quote = comparison.quote;
+  const club = quote.benefits?.clubId;
+  const changedQuote = searchParams.has("quotedPrice") && (searchParams.get("quotedPrice") !== quote.price?.toFixed(2) || searchParams.get("appliedClub") !== (club ?? ""));
 
   // תמיכה במספר יעדים
   const selectedCountries = destination
@@ -182,6 +191,8 @@ function CheckoutContent() {
         <div className="space-y-6">
           {/* Company */}
           <div className="rounded-2xl bg-white p-6 shadow-xl">
+            {changedQuote && <p role="alert" className="mb-4 bg-amber-100 p-3 font-bold text-amber-950">המחיר או המועדון השתנו מאז התוצאות; יש לחזור ולבדוק את ההצעה.</p>}
+            {comparison.incomplete && <p role="alert" className="mb-4 bg-amber-100 p-3 font-bold text-amber-950">חלק מהטבות המועדונים לא חושבו; לא ניתן להבטיח שהמועדון המוצג הוא הזול ביותר.</p>}
             {missingCoverages(selectedAddons, companyId).length > 0 && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 font-bold text-amber-900">הצעה זו אינה כוללת: {missingCoverages(selectedAddons, companyId).map((id) => limitedCoverages[id].name).join(", ")}</p>}
             <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
               <div>
@@ -392,6 +403,7 @@ function CheckoutContent() {
               <p className="mt-4 text-gray-500">לא נבחרו הרחבות</p>
             )}
             {selectedAddons.includes("extremeSports") && <p className="mt-3 text-sm text-gray-700">ספורט אתגרי: {formatDate(extremeSportsStart)} - {formatDate(extremeSportsEnd)}</p>}
+            {selectedAddons.includes("ski") && <p className="mt-3 text-sm text-gray-700">סקי וספורט חורף: {formatDate(skiDatesAbsent ? departure : skiStart || "")} - {formatDate(skiDatesAbsent ? returnDate : skiEnd || "")}</p>}
             {(removeThirdParty || removeRescue) && <p className="mt-3 text-sm text-amber-900">הוסר מהבקשה: {[removeThirdParty && "צד ג׳", removeRescue && "איתור וחילוץ"].filter(Boolean).join(", ")}{removeThirdParty && quote.benefits?.gifts.some((gift) => gift.id === "third-party") ? ". צד ג׳ נוסף בהטבת המועדון כמפורט בהצעה" : ""}{removeRescue && quote.benefits?.gifts.some((gift) => gift.id === "rescue") ? ". איתור וחילוץ נוסף בהטבת המועדון כמפורט בהצעה" : ""}.</p>}
             {(["baggage", "phone", "laptop"] as const).filter((id) => selectedAddons.includes(id) && quoteInput.passengerSelections[id]?.length).map((id) => <p key={id} className="mt-2 text-sm text-gray-700">{addonNames[id]}: נוסעים {(quoteInput.passengerSelections[id] ?? []).map((index) => index + 1).join(", ")} לפי סדר הנוסעים המוצג</p>)}
           </div>

@@ -1,6 +1,7 @@
 import tariff from "@/data/direct-insurance-prices.json";
 import type { InsurerQuote, InsurerQuoteInput } from "@/lib/insurer-pricing";
 import { coveredAges } from "@/lib/coverage-selection";
+import { skiCoverageDays } from "@/lib/ski-dates";
 
 type RateBand = {
   ageFrom: number;
@@ -83,6 +84,10 @@ export function calculateDirectInsuranceQuote(
   }
 
   const durationDays = (returnDate - departure) / 86_400_000 + 1;
+  const skiDays = skiCoverageDays(input.departure, input.returnDate, input.skiStart, input.skiEnd);
+  if (input.selectedAddons.includes("ski") && skiDays === null) {
+    return errorQuote(durationDays, "טווח תאריכי הסקי לא תקין או חורג מתאריכי הנסיעה.");
+  }
   const sportsStart = dateTimestamp(input.extremeSportsStart || input.departure);
   const sportsEnd = dateTimestamp(input.extremeSportsEnd || input.returnDate);
   const extremeSportsDays = sportsStart !== null && sportsEnd !== null &&
@@ -213,7 +218,7 @@ export function calculateDirectInsuranceQuote(
           `לא פורסם בקובץ תעריף ביטוח ישיר להרחבת ${definition.name} עבור גיל ${age}.`,
         );
       }
-      const addonDurationDays = addonId === "extremeSports" ? extremeSportsDays ?? durationDays : durationDays;
+      const addonDurationDays = addonId === "ski" ? skiDays ?? durationDays : addonId === "extremeSports" ? extremeSportsDays ?? durationDays : durationDays;
       addonCents += cents(dailyRate) * addonDurationDays + cents(fixedFee);
     }
 
@@ -221,8 +226,8 @@ export function calculateDirectInsuranceQuote(
     priceLines.push({
       id: addonId,
       name: definition.name,
-      description: addonId === "extremeSports"
-        ? `${definition.description}; תעריף עבור ${extremeSportsDays} ימי כיסוי`
+      description: addonId === "extremeSports" || addonId === "ski"
+        ? `${definition.description}; תעריף עבור ${addonId === "ski" ? skiDays : extremeSportsDays} ימי כיסוי`
         : definition.description,
       amount: addonCents / 100,
     });

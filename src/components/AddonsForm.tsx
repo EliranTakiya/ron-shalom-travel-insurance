@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { coverageInsurerNames, limitedCoverages, passengerAddonIds, type PassengerAddonId, type PassengerSelections } from "@/lib/coverage-selection";
+import { skiCoverageDays } from "@/lib/ski-dates";
 
 type AddonsFormProps = {
   addons: string[];
@@ -21,6 +22,10 @@ type AddonsFormProps = {
   setExtremeSportsStart: (value: string) => void;
   extremeSportsEnd: string;
   setExtremeSportsEnd: (value: string) => void;
+  skiStart: string;
+  setSkiStart: (value: string) => void;
+  skiEnd: string;
+  setSkiEnd: (value: string) => void;
   adults: number;
   children: number;
   babies: number;
@@ -134,6 +139,10 @@ export default function AddonsForm({
   setExtremeSportsStart,
   extremeSportsEnd,
   setExtremeSportsEnd,
+  skiStart,
+  setSkiStart,
+  skiEnd,
+  setSkiEnd,
   adults,
   children,
   babies,
@@ -147,7 +156,7 @@ export default function AddonsForm({
   const [showClubQuestion, setShowClubQuestion] = useState(false);
   const [showBaggageNotice, setShowBaggageNotice] = useState(false);
   const [showBaggagePassenger, setShowBaggagePassenger] = useState(false);
-  const [showExtremeSportsDates, setShowExtremeSportsDates] = useState(false);
+  const [activeSport, setActiveSport] = useState<"extremeSports" | "ski" | null>(null);
   const [limitedNotice, setLimitedNotice] = useState<string | null>(null);
   const [passengerDialog, setPassengerDialog] = useState<PassengerAddonId | null>(null);
   const passengerSelections: PassengerSelections = adults + children + babies === 1
@@ -155,6 +164,11 @@ export default function AddonsForm({
     : savedPassengerSelections;
   const [sportsCalendarMonth, setSportsCalendarMonth] = useState(() => new Date());
   const [sportsRangeStep, setSportsRangeStep] = useState<"start" | "end">("start");
+  const sportsStart = activeSport === "ski" ? skiStart : extremeSportsStart;
+  const sportsEnd = activeSport === "ski" ? skiEnd : extremeSportsEnd;
+  const setSportsStart = activeSport === "ski" ? setSkiStart : setExtremeSportsStart;
+  const setSportsEnd = activeSport === "ski" ? setSkiEnd : setExtremeSportsEnd;
+  const validSkiRange = !!skiStart && !!skiEnd && skiCoverageDays(departure, returnDate, skiStart, skiEnd) !== null;
 
   const weekDays = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
   const monthNames = [
@@ -191,17 +205,17 @@ export default function AddonsForm({
   const selectSportsDate = (date: Date) => {
     const value = formatDateValue(date);
     if (sportsRangeStep === "start") {
-      setExtremeSportsStart(value);
-      setExtremeSportsEnd("");
+      setSportsStart(value);
+      setSportsEnd("");
       setSportsRangeStep("end");
       return;
     }
-    if (value < extremeSportsStart) {
-      setExtremeSportsStart(value);
-      setExtremeSportsEnd("");
+    if (value < sportsStart) {
+      setSportsStart(value);
+      setSportsEnd("");
       return;
     }
-    setExtremeSportsEnd(value);
+    setSportsEnd(value);
     setSportsRangeStep("start");
   };
 
@@ -227,8 +241,9 @@ export default function AddonsForm({
         setShowBaggageNotice(false);
       }
 
-      if (id === "extremeSports") {
-        setShowExtremeSportsDates(false);
+      if (id === "extremeSports" || id === "ski") {
+        setActiveSport(null);
+        if (id === "ski") { setSkiStart(""); setSkiEnd(""); }
       }
 
       return;
@@ -245,13 +260,13 @@ export default function AddonsForm({
     }
     if (limitedCoverages[id]) setLimitedNotice(id);
 
-    if (id === "extremeSports") {
-      setExtremeSportsStart(departure);
-      setExtremeSportsEnd(returnDate);
+    if (id === "extremeSports" || id === "ski") {
+      if (id === "ski") { setSkiStart(departure); setSkiEnd(returnDate); }
+      else { setExtremeSportsStart(departure); setExtremeSportsEnd(returnDate); }
         const tripStart = departure ? new Date(`${departure}T00:00:00`) : new Date();
         setSportsCalendarMonth(new Date(tripStart.getFullYear(), tripStart.getMonth(), 1));
         setSportsRangeStep("start");
-      setShowExtremeSportsDates(true);
+      setActiveSport(id);
     }
   };
 
@@ -266,6 +281,7 @@ export default function AddonsForm({
     childAges.every((age) => age !== null) &&
     babyAges.length === babies &&
     babyAges.every((age) => age !== null) &&
+    (!addons.includes("ski") || validSkiRange) &&
     (!addons.includes("extremeSports") || (
       extremeSportsStart >= departure &&
       extremeSportsEnd <= returnDate &&
@@ -355,6 +371,8 @@ export default function AddonsForm({
       addons: addons.join(","),
       extremeSportsStart,
       extremeSportsEnd,
+      skiStart,
+      skiEnd,
       removeThirdParty: removeThirdParty.toString(),
       removeRescue: removeRescue.toString(),
 
@@ -488,14 +506,22 @@ export default function AddonsForm({
           })}
         </div>
 
-        {addons.includes("extremeSports") && !showExtremeSportsDates && (
+        {addons.includes("extremeSports") && activeSport !== "extremeSports" && (
           <button
             type="button"
-            onClick={() => setShowExtremeSportsDates(true)}
+            onClick={() => { setSportsRangeStep("start"); setActiveSport("extremeSports"); }}
             className="mt-3 text-sm font-semibold text-blue-700 underline"
           >
             שינוי תאריכי כיסוי לספורט אתגרי
           </button>
+        )}
+        {addons.includes("ski") && activeSport !== "ski" && (
+          <button type="button" onClick={() => { setSportsRangeStep("start"); setActiveSport("ski"); }} className="mt-3 block text-sm font-semibold text-blue-700 underline">
+            שינוי תאריכי כיסוי לסקי וספורט חורף
+          </button>
+        )}
+        {addons.includes("ski") && !validSkiRange && (
+          <p role="alert" className="mt-2 text-sm font-medium text-red-700">יש לבחור טווח סקי תקין בתוך תאריכי הנסיעה.</p>
         )}
         {addons.includes("extremeSports") && !canCompare && extremeSportsStart && extremeSportsEnd && (
           <p role="alert" className="mt-2 text-sm font-medium text-red-700">יש לבחור טווח ספורט אתגרי תקין בתוך תאריכי הנסיעה.</p>
@@ -754,7 +780,7 @@ export default function AddonsForm({
         </div>
       )}
 
-      {showExtremeSportsDates && addons.includes("extremeSports") && (
+      {activeSport && addons.includes(activeSport) && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4">
           <section
             role="dialog"
@@ -764,10 +790,10 @@ export default function AddonsForm({
             className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
           >
             <h3 id="extreme-sports-dates-title" className="text-center text-xl font-bold text-gray-900">
-              תאריכי כיסוי לספורט אתגרי
+              {activeSport === "ski" ? "תאריכי כיסוי לסקי וספורט חורף" : "תאריכי כיסוי לספורט אתגרי"}
             </h3>
             <p className="mt-2 text-center text-sm text-gray-600">
-              בחרו את התקופה שבה תרצו את הכיסוי. בפספורטכארד התעריף מחושב לכל הנסיעה.
+              בחרו את התקופה שבה תרצו את הכיסוי. {activeSport === "extremeSports" && "בפספורטכארד התעריף מחושב לכל הנסיעה."}
             </p>
             <div className="mx-auto mt-5 max-w-sm rounded-2xl border border-gray-200 bg-white p-4">
               <div className="mb-3 flex items-center justify-between">
@@ -804,9 +830,9 @@ export default function AddonsForm({
                   if (!date) return <div key={`empty-${index}`} className="h-10" />;
                   const value = formatDateValue(date);
                   const disabled = value < departure || value > returnDate;
-                  const isStart = value === extremeSportsStart;
-                  const isEnd = value === extremeSportsEnd;
-                  const inRange = extremeSportsStart && extremeSportsEnd && value > extremeSportsStart && value < extremeSportsEnd;
+                  const isStart = value === sportsStart;
+                  const isEnd = value === sportsEnd;
+                  const inRange = sportsStart && sportsEnd && value > sportsStart && value < sportsEnd;
                   return (
                     <button
                       key={value}
@@ -828,13 +854,13 @@ export default function AddonsForm({
                   );
                 })}
               </div>
-              {extremeSportsStart && extremeSportsEnd && (
+              {sportsStart && sportsEnd && (
                 <p className="mt-3 text-center text-sm font-medium text-gray-700">
-                  {extremeSportsStart} — {extremeSportsEnd}
+                  {sportsStart} — {sportsEnd}
                 </p>
               )}
             </div>
-            {(!extremeSportsStart || !extremeSportsEnd || extremeSportsStart < departure || extremeSportsEnd > returnDate || extremeSportsEnd < extremeSportsStart) && (
+            {(!sportsStart || !sportsEnd || skiCoverageDays(departure, returnDate, sportsStart, sportsEnd) === null) && (
               <p role="alert" className="mt-3 text-sm font-medium text-red-700">
                 יש לבחור טווח תקין בתוך תאריכי הנסיעה.
               </p>
@@ -842,8 +868,8 @@ export default function AddonsForm({
             <div className="mt-6 grid gap-3">
               <button
                 type="button"
-                disabled={!extremeSportsStart || !extremeSportsEnd || extremeSportsStart < departure || extremeSportsEnd > returnDate || extremeSportsEnd < extremeSportsStart}
-                onClick={() => setShowExtremeSportsDates(false)}
+                disabled={!sportsStart || !sportsEnd || skiCoverageDays(departure, returnDate, sportsStart, sportsEnd) === null}
+                onClick={() => setActiveSport(null)}
                 className="w-full rounded-xl bg-green-600 py-3 font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-gray-300"
               >
                 אישור תאריכים
@@ -851,8 +877,9 @@ export default function AddonsForm({
               <button
                 type="button"
                 onClick={() => {
-                  setAddons(addons.filter((addon) => addon !== "extremeSports"));
-                  setShowExtremeSportsDates(false);
+                  setAddons(addons.filter((addon) => addon !== activeSport));
+                  if (activeSport === "ski") { setSkiStart(""); setSkiEnd(""); }
+                  setActiveSport(null);
                 }}
                 className="w-full rounded-xl border-2 border-gray-200 bg-white py-3 font-bold text-gray-700 transition hover:bg-gray-50"
               >

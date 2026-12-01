@@ -1,5 +1,6 @@
 import priceLists from "@/data/price-lists.json";
 import { coveredAges, type PassengerSelections } from "@/lib/coverage-selection";
+import { skiCoverageDays } from "@/lib/ski-dates";
 // https://shukabit.co.il/migdal-lowcost/prices
 type DailyRate = {
   ageFrom: number;
@@ -53,6 +54,8 @@ type MigdalQuoteInput = {
   passengerSelections?: PassengerSelections;
   extremeSportsStart?: string;
   extremeSportsEnd?: string;
+  skiStart?: string;
+  skiEnd?: string;
   removeThirdParty?: boolean;
   removeRescue?: boolean;
 };
@@ -142,6 +145,10 @@ export function calculateMigdalQuote(input: MigdalQuoteInput): MigdalQuote {
   }
 
   const durationDays = (returnDate - departure) / 86_400_000 + 1;
+  const skiDays = skiCoverageDays(input.departure, input.returnDate, input.skiStart, input.skiEnd);
+  if (input.selectedAddons.includes("ski") && skiDays === null) {
+    return { planName: "", durationDays, price: null, error: "טווח תאריכי הסקי לא תקין או חורג מתאריכי הנסיעה.", warnings: [], underwritingRequired: false };
+  }
   const extremeSportsStart = parseDate(input.extremeSportsStart || input.departure);
   const extremeSportsEnd = parseDate(input.extremeSportsEnd || input.returnDate);
   const extremeSportsDays = extremeSportsStart !== null && extremeSportsEnd !== null &&
@@ -342,7 +349,7 @@ export function calculateMigdalQuote(input: MigdalQuoteInput): MigdalQuote {
       }
 
       const addonPremiumCents = (addonRates as AgeRate[]).reduce((sum, rate) => {
-        const addonDurationDays = selectedAddon === "extremeSports" ? extremeSportsDays ?? durationDays : durationDays;
+        const addonDurationDays = selectedAddon === "ski" ? skiDays ?? durationDays : selectedAddon === "extremeSports" ? extremeSportsDays ?? durationDays : durationDays;
         const premium = toCents(rate.dailyPrice) * addonDurationDays;
         return (
           sum + Math.min(premium, toCents(addon.maximumTripPrice ?? Infinity))
@@ -358,7 +365,7 @@ export function calculateMigdalQuote(input: MigdalQuoteInput): MigdalQuote {
       });
     } else if (addon.dailyPrice !== undefined) {
       const coveredCount = addonAges.length;
-      const addonDurationDays = selectedAddon === "extremeSports" ? extremeSportsDays ?? durationDays : durationDays;
+      const addonDurationDays = selectedAddon === "ski" ? skiDays ?? durationDays : selectedAddon === "extremeSports" ? extremeSportsDays ?? durationDays : durationDays;
       const premium = toCents(addon.dailyPrice) * addonDurationDays * coveredCount;
       const maximum =
         addon.maximumTripPrice === undefined
@@ -376,12 +383,7 @@ export function calculateMigdalQuote(input: MigdalQuoteInput): MigdalQuote {
     }
   }
 
-  if (
-    selectedAddons.some(
-      (addon) =>
-        addon === "ski" || addon === "extremeSports" || addon === "rentalCar",
-    )
-  ) {
+  if (selectedAddons.some((addon) => addon === "extremeSports" || addon === "rentalCar")) {
     warnings.push(
       input.selectedAddons.includes("extremeSports")
         ? `ספורט אתגרי חושב ל-${extremeSportsDays} ימי כיסוי.`
