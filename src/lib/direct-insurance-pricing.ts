@@ -191,7 +191,7 @@ export function calculateDirectInsuranceQuote(
   let addOnsCents = 0;
   for (const addonId of selectedAddons) {
     const definition = addonMetadata[addonId as DirectAddonId];
-    const tariffValue = addonDefinitions[addonId];
+    const tariffValue = addonDefinitions[addonId === "medical" ? "preexistingCondition" : addonId];
     if (!definition || !tariffValue) {
       return errorQuote(
         durationDays,

@@ -72,6 +72,28 @@ const consistent = (result) => {
   assert.ok(result.priceLines.every((item) => item.amount >= 0));
 };
 
+test("Direct medical addon uses preexisting condition age rates", () => {
+  for (const [age, rate] of [[0, 2.64], [60, 2.64], [61, 4], [65, 4], [66, 5], [75, 5], [76, 7.5], [80, 7.5], [81, 16.5], [85, 16.5]]) {
+    const data = input({ ages: [age], returnDate: "2026-01-03", selectedAddons: ["medical"], baggagePassengerCount: 0 });
+    const result = calculateDirectInsuranceQuote(data);
+    assert.equal(result.error, null, `age ${age}`);
+    assert.equal(Math.round(line(result, "medical") * 100), Math.round(rate * 3 * 100), `age ${age}`);
+    consistent(result);
+  }
+  const data = input({ ages: [30, 65], returnDate: "2026-01-03", selectedAddons: ["medical"], baggagePassengerCount: 0 });
+  const result = calculateDirectInsuranceQuote(data);
+  assert.equal(line(result, "medical"), 19.92);
+  consistent(result);
+});
+
+test("Direct special preexisting condition retains its separate tariff", () => {
+  const data = input({ ages: [30], returnDate: "2026-01-03", selectedAddons: ["direct:specialPreexistingCondition"], baggagePassengerCount: 0 });
+  const result = calculateDirectInsuranceQuote(data);
+  assert.equal(result.error, null);
+  assert.equal(line(result, "specialPreexistingCondition"), 12.3);
+  consistent(result);
+});
+
 test("no club leaves the exact original object untouched", () => {
   const data = input();
   const original = quote("harel", data);
