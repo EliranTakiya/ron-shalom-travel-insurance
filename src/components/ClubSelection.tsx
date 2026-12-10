@@ -50,13 +50,8 @@ export default function ClubSelection({
     }
   };
   return (
-    <div id="club-member" className="scroll-mt-24">
+    <div id="club-member" className="scroll-mt-24 pb-36">
       <h3 className="text-xl font-bold text-gray-900">בחירת מועדון</h3>
-      {!tripParams && (
-        <p role="alert" className="mt-3 text-sm font-bold text-amber-900">
-          יש לחזור להרחבות ולהשלים את ההשוואה לפני בחירת מועדון.
-        </p>
-      )}
       <fieldset className="mt-5">
         <legend className="font-medium text-gray-700">בחרו את כל המועדונים שבהם אתם חברים</legend>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -71,31 +66,35 @@ export default function ClubSelection({
         ))}
         </div>
       </fieldset>
-      <button
-        type="button"
-        disabled={!tripParams}
-        onClick={() => {
-          const params = new URLSearchParams(tripParams);
-          const adultAges = (params.get("adultAges") ?? "").split(",").filter(Boolean).map(Number);
-          if (selected.includes("teachers") && !adultAges.some((age) => Number.isInteger(age) && age >= 18)) {
-            setMissingAdult(true);
-            return;
-          }
-          setAnswers({});
-          if (questions.length) setQuestionIndex(0);
-          else submit({});
-        }}
-        className="mt-6 w-full rounded-xl bg-green-600 py-4 text-lg font-bold text-white disabled:bg-gray-300"
-      >
-        הצג הצעות ביטוח
-      </button>
-      <button
-        type="button"
-        onClick={onBack}
-        className="mt-3 w-full rounded-xl border border-gray-300 py-3 font-bold"
-      >
-        חזרה להרחבות
-      </button>
+      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,0.12)] backdrop-blur">
+        <div className="mx-auto grid w-full max-w-5xl gap-2">
+          <button
+            type="button"
+            disabled={!tripParams}
+            onClick={() => {
+              const params = new URLSearchParams(tripParams);
+              const adultAges = (params.get("adultAges") ?? "").split(",").filter(Boolean).map(Number);
+              if (selected.includes("teachers") && !adultAges.some((age) => Number.isInteger(age) && age >= 18)) {
+                setMissingAdult(true);
+                return;
+              }
+              setAnswers({});
+              if (questions.length) setQuestionIndex(0);
+              else submit({});
+            }}
+            className="w-full rounded-xl bg-green-600 py-4 text-lg font-bold text-white transition hover:bg-green-700 disabled:bg-gray-300"
+          >
+            הצג הצעות ביטוח
+          </button>
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-full rounded-xl border border-gray-300 bg-white py-3 font-bold"
+          >
+            חזרה להרחבות
+          </button>
+        </div>
+      </div>
       {missingAdult && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4">
           <section role="dialog" aria-modal="true" aria-labelledby="teacher-adult-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">

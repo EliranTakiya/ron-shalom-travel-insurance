@@ -36,6 +36,16 @@ test("legacy single club flags are scoped and invalid values are ignored", () =>
   assert.deepEqual(readClub(new URLSearchParams("club=teachers&clubCardConfirmed=true&elalEligible=true")), [choice("teachers", { clubCardConfirmed: true })]);
   assert.deepEqual(readClub(new URLSearchParams("club=elal&elalEligible=false")), [choice("elal", { elalEligible: false })]);
   assert.deepEqual(readClub(new URLSearchParams("clubs=unknown&club=hot")), []);
+  assert.deepEqual(readClub(new URLSearchParams("clubs=maccabi&clubs=ashmoret")), [choice("ashmoret"), choice("maccabi")]);
+});
+
+test("Maccabi selects Migdal's member tariff even without a percentage discount", () => {
+  const data = input({ selectedAddons: [], baggagePassengerCount: 0 });
+  const base = original("migdal", data);
+  const result = compareClubQuotes("migdal", base, data, [choice("maccabi")]);
+  assert.equal(result.quote.price, 12);
+  assert.equal(result.quote.benefits.clubId, "maccabi");
+  assert.ok(result.quote.benefits.messages.some((item) => item.status === "applied"));
 });
 
 test("serialization preserves unrelated ski fields and clears stale flags", () => {

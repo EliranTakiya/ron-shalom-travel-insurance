@@ -16,7 +16,9 @@ export type ClubId =
   | "uniq"
   | "hitechzone"
   | "diners_cal"
-  | "elal";
+  | "elal"
+  | "ashmoret"
+  | "maccabi";
 export type ClubInsurerId = InsurerId | "migdal";
 export type ClubBenefitFlags = {
   calConfirmed?: boolean;
@@ -133,6 +135,37 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       "conditional",
       "Teachers additional-traveler benefit: the card holder and all eligible additional travelers must be family. The first adult is the card holder; up to one other adult and all children under 18 are eligible.",
     );
+  if (clubId === "maccabi") {
+    if (insurerId !== "migdal") {
+      note("not_applicable", "Maccabi member rates are specified only for Migdal.");
+      return result;
+    }
+    if (
+      original.price === null ||
+      original.durationDays === null ||
+      !original.priceLines ||
+      !sameQuote(original, quoteFor(insurerId, input), insurerId)
+    ) {
+      note(
+        "unimplemented",
+        "The quote does not match the current pricing engine or has inconsistent line items; no club discounts were calculated.",
+      );
+      return result;
+    }
+    const memberQuote = calculateMigdalQuote(input, { memberClub: "maccabi" });
+    if (memberQuote.error || memberQuote.price === null) {
+      note("unimplemented", "Maccabi Migdal rates could not be calculated for this trip.");
+      return { ...original, ...memberQuote, benefits };
+    }
+    const savings = Math.max(0, cents(original.price) - cents(memberQuote.price));
+    benefits.savings = dollars(savings);
+    note(
+      "applied",
+      "Maccabi member rates applied to Migdal.",
+      savings > 0 ? savings : undefined,
+    );
+    return { ...original, ...memberQuote, benefits };
+  }
   if (
     original.price === null ||
     original.durationDays === null ||
@@ -445,6 +478,27 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           );
       } else
         note("not_applicable", "No HOT benefit is specified for this insurer.");
+      break;
+    case "ashmoret":
+      if (insurerId === "menora")
+        percent(paidIndexes(), 22, "22% off the total.");
+      else if (insurerId === "harel") {
+        if (input.removeRescue)
+          gift("rescue", "איתור וחילוץ במתנה לכל הנוסעים");
+        else
+          freeRescue();
+        percent(
+          paidIndexes(),
+          15,
+          "15% off the total after the rescue benefit.",
+        );
+        percent(
+          indexes(["extremeSports"]),
+          50,
+          "50% off the remaining extreme sports premium.",
+        );
+      } else
+        note("not_applicable", "Ashmoret benefits are specified only for Menora and Harel.");
       break;
     case "doctors":
       if (insurerId === "harel") {

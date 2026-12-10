@@ -33,6 +33,14 @@ function translate(message: string): string {
       "פרמיות ביטול וכבודה שנבחרו בפניקס ללא תשלום.",
     "The MAMI base discount applies only to Menora.":
       "הנחת MAMI על כיסוי הבסיס חלה במנורה בלבד.",
+    "Ashmoret benefits are specified only for Menora and Harel.":
+      "הטבות אשמורת חלות במנורה ובהראל בלבד.",
+    "Maccabi member rates are specified only for Migdal.":
+      "תעריפי מועדון מכבי חלים במגדל בלבד.",
+    "Maccabi Migdal rates could not be calculated for this trip.":
+      "לא ניתן לחשב תעריפי מכבי במגדל עבור הנסיעה הזו.",
+    "Maccabi member rates applied to Migdal.":
+      "חושבו תעריפי מגדל לחברי מועדון מכבי.",
     "Hever benefits are specified only for PassportCard and Phoenix.":
       "הטבות חבר חלות בפספורטכארד ובהפניקס בלבד.",
     "15% off remaining paid add-ons.": "הנחה של 15% מיתרת ההרחבות בתשלום.",

@@ -169,6 +169,27 @@ test("HOT restores removed rescue as a free gift without a second deduction", ()
   }
 });
 
+test("Ashmoret discounts Menora by 22% and Harel with rescue and addon benefits only", () => {
+  const data = input({ ages: [30], selectedAddons: ["extremeSports"], baggagePassengerCount: 0 });
+  const menoraOriginal = quote("menora", data);
+  const menora = calculateClubBenefits("menora", menoraOriginal, data, "ashmoret");
+  assert.equal(menora.price, Math.round(menoraOriginal.price * 78) / 100);
+  assert.equal(menora.benefits.savings, Math.round(menoraOriginal.price * 22) / 100);
+  consistent(menora);
+
+  const harelOriginal = quote("harel", data);
+  const harel = calculateClubBenefits("harel", harelOriginal, data, "ashmoret");
+  assert.ok(Math.abs(line(harel, "extremeSports") - line(harelOriginal, "extremeSports") * 0.425) <= 0.01);
+  assert.ok(harel.benefits.messages.some((item) => item.message.includes("15% off the total")));
+  assert.ok(harel.benefits.messages.some((item) => item.message.includes("50% off the remaining extreme sports")));
+  consistent(harel);
+
+  const other = calculateClubBenefits("phoenix", quote("phoenix", data), data, "ashmoret");
+  assert.equal(other.price, quote("phoenix", data).price);
+  assert.ok(other.benefits.messages.some((item) => item.status === "not_applicable"));
+  consistent(other);
+});
+
 test("Diners/cal applies to one adult and child and selected baggage by day", () => {
   const data = input();
   const original = quote("harel", data);
@@ -810,6 +831,62 @@ test("MAMI does not discount Migdal because the benefit is Menora-only", () => {
   assert.equal(result.price, original.price);
   assert.ok(result.benefits.messages.some((item) => item.status === "not_applicable"));
   consistent(result);
+});
+
+test("Maccabi Migdal tariff applies age, destination, duration, and addon rates", () => {
+  const shortTrip = input({
+    ages: [30],
+    returnDate: "2026-01-10",
+    selectedAddons: ["baggage", "cancellation", "medical"],
+    baggagePassengerCount: 1,
+  });
+  const shortQuote = calculateMigdalQuote(shortTrip, { memberClub: "maccabi" });
+  assert.equal(shortQuote.error, null);
+  assert.equal(shortQuote.basePremium, 12);
+  assert.equal(line(shortQuote, "baggage"), 3.5);
+  assert.equal(line(shortQuote, "trip-cancellation-shortening"), 5);
+  assert.equal(line(shortQuote, "preexisting-condition"), 16.2);
+  assert.equal(shortQuote.price, 36.7);
+  consistent(shortQuote);
+
+  const usaTrip = input({
+    destination: "ארצות הברית",
+    ages: [17],
+    returnDate: "2026-01-15",
+    selectedAddons: [],
+    baggagePassengerCount: 0,
+  });
+  const usaQuote = calculateMigdalQuote(usaTrip, { memberClub: "maccabi" });
+  assert.equal(usaQuote.basePremium, 52.8);
+  assert.equal(usaQuote.price, 52.8);
+  consistent(usaQuote);
+
+  const noRescue = calculateMigdalQuote({ ...shortTrip, removeRescue: true }, { memberClub: "maccabi" });
+  assert.equal(noRescue.basePremium, 10);
+  assert.equal(line(noRescue, "included-איתור וחילוץ"), 0);
+  consistent(noRescue);
+});
+
+test("Maccabi Migdal tariff observes the age-based trip limit", () => {
+  for (const [age, days, valid] of [[86, 30, true], [86, 31, false], [76, 61, false]]) {
+    const data = input({
+      ages: [age],
+      returnDate: `2026-01-${String(days).padStart(2, "0")}`,
+      selectedAddons: [],
+      baggagePassengerCount: 0,
+    });
+    const result = calculateMigdalQuote(data, { memberClub: "maccabi" });
+    assert.equal(result.price !== null, valid, `age ${age}, duration ${days}`);
+  }
+});
+
+test("Migdal LOWCOST keeps pricing unverified addons without showing the warning", () => {
+  const data = input({ ages: [30], selectedAddons: ["pregnancy"], baggagePassengerCount: 0 });
+  const result = calculateMigdalQuote(data);
+  assert.equal(result.error, null);
+  assert.equal(result.planName, "LOWCOST");
+  assert.equal(result.price, 59);
+  assert.equal(result.warnings.some((warning) => warning.includes("המחיר חושב לפי LOWCOST")), false);
 });
 
 test("Migdal HOT rescue already free in LOWCOST and priced in Platinum", () => {

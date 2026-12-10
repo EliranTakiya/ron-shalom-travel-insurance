@@ -18,6 +18,8 @@ export const clubs: { id: ClubId; name: string }[] = [
   { id: "hitechzone", name: "הייטקזון" },
   { id: "diners_cal", name: "דיינרס / כאל" },
   { id: "elal", name: "אל על" },
+  { id: "ashmoret", name: "אשמורת" },
+  { id: "maccabi", name: "מכבי" },
 ];
 
 export type ClubChoice = { club: ClubId; flags: ClubBenefitFlags };
@@ -80,7 +82,8 @@ export function compareClubQuotes<Quote extends ClubQuote>(
     );
   const eligible = alternatives.filter((quote) =>
     quote.price !== null && Number.isFinite(quote.price) &&
-    ((quote.benefits?.savings ?? 0) > 0 || (quote.benefits?.gifts.length ?? 0) > 0),
+    ((quote.benefits?.savings ?? 0) > 0 || (quote.benefits?.gifts.length ?? 0) > 0 ||
+      (insurer === "migdal" && quote.benefits?.clubId === "maccabi")),
   );
   const lowest = Math.min(...eligible.map((quote) => quote.price ?? Infinity));
   let tied = eligible.filter((quote) => quote.price === lowest);

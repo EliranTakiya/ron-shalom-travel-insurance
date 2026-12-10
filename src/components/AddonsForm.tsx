@@ -895,8 +895,15 @@ export default function AddonsForm({
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
           <div
             dir="rtl"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
           >
+            <button
+              type="button"
+              onClick={() => setShowClubQuestion(false)}
+              className="absolute right-4 top-4 rounded-lg px-2 py-1 text-sm font-bold text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+            >
+              סגור
+            </button>
             <h3 className="text-center text-2xl font-bold text-gray-900">
               חבר מועדון
             </h3>

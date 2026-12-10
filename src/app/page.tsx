@@ -6,7 +6,8 @@ import SearchForm from "@/components/SearchForm";
 import PassengerForm from "@/components/PassengerForm";
 import AddonsForm from "@/components/AddonsForm";
 import ClubSelection from "@/components/ClubSelection";
-import type { PassengerSelections } from "@/lib/coverage-selection";
+import { passengerAddonIds, type PassengerSelections } from "@/lib/coverage-selection";
+import { skiCoverageDays } from "@/lib/ski-dates";
 // import AccessibilityButton from "@/components/AccessibilityButton";
 
 export default function Home() {
@@ -270,8 +271,69 @@ export default function Home() {
     return false;
   };
 
+  const totalPassengers = adults + children + babies;
+  const clubPassengerSelections: PassengerSelections = totalPassengers === 1
+    ? Object.fromEntries(passengerAddonIds.filter((id) => addons.includes(id)).map((id) => [id, [0]]))
+    : passengerSelections;
+  const clubComparisonReady =
+    destination !== "" &&
+    departure !== "" &&
+    returnDate !== "" &&
+    adults > 0 &&
+    adultAges.length === adults &&
+    adultAges.every((age) => age !== null) &&
+    childAges.length === children &&
+    childAges.every((age) => age !== null) &&
+    babyAges.length === babies &&
+    babyAges.every((age) => age !== null) &&
+    (!addons.includes("ski") || skiCoverageDays(departure, returnDate, skiStart, skiEnd) !== null) &&
+    (!addons.includes("extremeSports") || (
+      extremeSportsStart >= departure &&
+      extremeSportsEnd <= returnDate &&
+      extremeSportsEnd >= extremeSportsStart
+    )) &&
+    passengerAddonIds.every((id) =>
+      !addons.includes(id) || (clubPassengerSelections[id]?.length ?? 0) > 0,
+    );
+
+  const buildClubTripParams = () => {
+    const passengerLabels = [
+      ...adultAges.map((age, index) => `מבוגר ${index + 1}${age === null ? "" : ` — גיל ${age}`}`),
+      ...childAges.map((age, index) => `ילד ${index + 1}${age === null ? "" : ` — גיל ${age}`}`),
+      ...babyAges.map((age, index) => `תינוק ${index + 1}${age === 0 ? " — פחות משנה" : age === 1 ? " — שנה" : ""}`),
+    ];
+    const params = new URLSearchParams({
+      destination,
+      departure,
+      returnDate,
+      adults: adults.toString(),
+      children: children.toString(),
+      babies: babies.toString(),
+      adultAges: adultAges.map((age) => age?.toString() ?? "").join(","),
+      childAges: childAges.map((age) => age?.toString() ?? "").join(","),
+      babyAges: babyAges.map((age) => age?.toString() ?? "").join(","),
+      addons: addons.join(","),
+      extremeSportsStart,
+      extremeSportsEnd,
+      skiStart,
+      skiEnd,
+      removeThirdParty: removeThirdParty.toString(),
+      removeRescue: removeRescue.toString(),
+      baggagePassengers: (clubPassengerSelections.baggage ?? [])
+        .map((index) => passengerLabels[index])
+        .filter(Boolean)
+        .join("|"),
+    });
+    for (const id of passengerAddonIds)
+      params.set(`${id}PassengerIndexes`, (clubPassengerSelections[id] ?? []).join(","));
+    return params.toString();
+  };
+
   const handleTabClick = (id: number) => {
-    if (id !== 5) setClubTripParams("");
+    if (id === 5)
+      setClubTripParams(clubComparisonReady ? buildClubTripParams() : "");
+    else
+      setClubTripParams("");
     setActiveTab(id);
 
     if (id === 1) {
