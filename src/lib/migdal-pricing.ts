@@ -1,5 +1,6 @@
 import priceLists from "@/data/price-lists.json";
 import { coveredAges, type PassengerSelections } from "@/lib/coverage-selection";
+import { isCoverageRemoved } from "@/lib/insurer-pricing";
 import { skiCoverageDays } from "@/lib/ski-dates";
 // https://shukabit.co.il/migdal-lowcost/prices
 type DailyRate = {
@@ -62,7 +63,7 @@ type MigdalQuoteInput = {
   planSelectionAges?: number[];
   selectedAddons: string[];
   baggagePassengerCount: number;
-  passengerSelections?: PassengerSelections;
+  passengerSelections?: PassengerSelections & { removeRescue?: number[]; removeThirdParty?: number[] };
   extremeSportsStart?: string;
   extremeSportsEnd?: string;
   skiStart?: string;
@@ -330,7 +331,7 @@ export function calculateMigdalQuote(
     (sum, rate, index) =>
       sum +
       (toCents(rate.price) +
-        (maccabi && !input.removeRescue
+        (maccabi && !isCoverageRemoved(input, "removeRescue", index)
           ? toCents(maccabiRatesForAges[index]?.rescue ?? 0)
           : 0)) *
         durationDays,
@@ -338,14 +339,13 @@ export function calculateMigdalQuote(
   );
   const isLowcost = !maccabi && plan.id.startsWith("lowcost-");
   const removedIncludedCents = maccabi ? 0 : (plan.includedCoverage ?? []).reduce((sum, coverage) => {
-    const shouldRemove = coverage.name.includes("צד שלישי")
-      ? input.removeThirdParty
+    const removal = coverage.name.includes("צד שלישי")
+      ? "removeThirdParty"
       : coverage.name.includes("איתור וחילוץ")
-        ? input.removeRescue
-        : false;
-    return shouldRemove
-      ? sum + toCents(coverage.dailyValue ?? 0) * durationDays * ages.length
-      : sum;
+        ? "removeRescue"
+        : null;
+    const removedCount = removal ? ages.filter((_, index) => isCoverageRemoved(input, removal, index)).length : 0;
+    return sum + toCents(coverage.dailyValue ?? 0) * durationDays * removedCount;
   }, 0);
   const basePremiumCents = grossBasePremiumCents - removedIncludedCents;
   let addOnsPremiumCents = 0;
@@ -362,18 +362,20 @@ export function calculateMigdalQuote(
     ? ["תעריפי מכבי חושבו לפי המחירון שסופק; יש לאמת זכאות ותנאי כיסוי מול מגדל."]
     : [];
   for (const coverage of plan.includedCoverage ?? []) {
+    const removal = coverage.name.includes("צד שלישי")
+      ? "removeThirdParty"
+      : coverage.name.includes("איתור וחילוץ") ? "removeRescue" : null;
+    const coveredIndexes = ages.flatMap((_, index) =>
+      !removal || !isCoverageRemoved(input, removal, index) ? [index] : [],
+    );
     const amount = maccabi && coverage.name.includes("איתור וחילוץ")
-      ? maccabiRatesForAges.reduce((sum, rate) => sum + toCents(rate?.rescue ?? 0) * durationDays, 0) / 100
+      ? coveredIndexes.reduce((sum, index) => sum + toCents(maccabiRatesForAges[index]?.rescue ?? 0) * durationDays, 0) / 100
       : maccabi
         ? 0
         : coverage.dailyValue === undefined
           ? 0
-          : toCents(coverage.dailyValue) * durationDays * ages.length / 100;
-    const removed = coverage.name.includes("צד שלישי")
-      ? input.removeThirdParty
-      : coverage.name.includes("איתור וחילוץ")
-        ? input.removeRescue
-        : false;
+              : toCents(coverage.dailyValue) * durationDays * coveredIndexes.length / 100;
+            const removed = coveredIndexes.length === 0;
     const isAdditionalCharge = false;
     if (isAdditionalCharge) {
       const amountCents = Math.round(amount * 100);
@@ -385,6 +387,8 @@ export function calculateMigdalQuote(
       name: coverage.name,
       description: removed
         ? "הוסר מההצעה"
+        : coveredIndexes.length < ages.length
+        ? "כלול עבור חלק מהנוסעים"
         : isAdditionalCharge
         ? `$${coverage.dailyValue?.toFixed(2)} ליום לנוסע`
         : coverage.includedAtNoAdditionalCost

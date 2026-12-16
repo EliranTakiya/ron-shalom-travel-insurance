@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { addonsForInsurer, limitedCoverages, missingCoverages, parsePassengerSelections } from "@/lib/coverage-selection";
+import { addonsForInsurer, limitedCoverages, missingCoverages, parsePassengerSelections, passengerAddonIds } from "@/lib/coverage-selection";
 import { countries } from "@/lib/countries";
 import { calculateDirectInsuranceQuote } from "@/lib/direct-insurance-pricing";
 import { calculateInsurerQuote, type InsurerId } from "@/lib/insurer-pricing";
@@ -14,6 +14,7 @@ import { clubs, compareClubQuotes, readClub } from "@/lib/club-selection";
 
 const addonNames: Record<string, string> = {
   phone: "טלפון נייד",
+  "passportcard:phone1600": "פספורטכארד · טלפון עד $1,600",
   baggage: "כבודה",
   laptop: "טאבלט או מחשב נייד",
   pregnancy: "הריון",
@@ -103,6 +104,7 @@ function CheckoutContent() {
   const removeRescue = searchParams.get("removeRescue") === "true";
 
   const passengerAges = [...adultAges, ...childAges, ...babyAges];
+  const passengerSelections = parsePassengerSelections(searchParams);
   const quoteInput = {
     destination,
     departure,
@@ -110,7 +112,7 @@ function CheckoutContent() {
     ages: passengerAges,
     selectedAddons: addonsForInsurer(selectedAddons, companyId),
     baggagePassengerCount: baggagePassengers.length,
-    passengerSelections: parsePassengerSelections(searchParams),
+    passengerSelections,
     extremeSportsStart,
     extremeSportsEnd,
     skiStart,
@@ -193,6 +195,7 @@ function CheckoutContent() {
           <div className="rounded-2xl bg-white p-6 shadow-xl">
             {changedQuote && <p role="alert" className="mb-4 bg-amber-100 p-3 font-bold text-amber-950">המחיר או המועדון השתנו מאז התוצאות; יש לחזור ולבדוק את ההצעה.</p>}
             {comparison.incomplete && <p role="alert" className="mb-4 bg-amber-100 p-3 font-bold text-amber-950">חלק מהטבות המועדונים לא חושבו; לא ניתן להבטיח שהמועדון המוצג הוא הזול ביותר.</p>}
+            {companyId === "passportcard" && selectedAddons.includes("passportcard:phone1600") && choices.some(({ club }) => club === "teachers") && <p role="alert" className="mb-4 bg-amber-100 p-3 font-bold text-amber-950">חישוב הטבת מועדון המורים לשדרוג הטלפון עשוי שלא לשקף במדויק את בחירת הנוסעים. יש לוודא את המחיר מול חברת הביטוח.</p>}
             {missingCoverages(selectedAddons, companyId).length > 0 && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 font-bold text-amber-900">הצעה זו אינה כוללת: {missingCoverages(selectedAddons, companyId).map((id) => limitedCoverages[id].name).join(", ")}</p>}
             <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
               <div>
@@ -404,8 +407,13 @@ function CheckoutContent() {
             )}
             {selectedAddons.includes("extremeSports") && <p className="mt-3 text-sm text-gray-700">ספורט אתגרי: {formatDate(extremeSportsStart)} - {formatDate(extremeSportsEnd)}</p>}
             {selectedAddons.includes("ski") && <p className="mt-3 text-sm text-gray-700">סקי וספורט חורף: {formatDate(skiDatesAbsent ? departure : skiStart || "")} - {formatDate(skiDatesAbsent ? returnDate : skiEnd || "")}</p>}
-            {(removeThirdParty || removeRescue) && <p className="mt-3 text-sm text-amber-900">הוסר מהבקשה: {[removeThirdParty && "צד ג׳", removeRescue && "איתור וחילוץ"].filter(Boolean).join(", ")}{removeThirdParty && quote.benefits?.gifts.some((gift) => gift.id === "third-party") ? ". צד ג׳ נוסף בהטבת המועדון כמפורט בהצעה" : ""}{removeRescue && quote.benefits?.gifts.some((gift) => gift.id === "rescue") ? ". איתור וחילוץ נוסף בהטבת המועדון כמפורט בהצעה" : ""}.</p>}
-            {(["baggage", "phone", "laptop"] as const).filter((id) => selectedAddons.includes(id) && quoteInput.passengerSelections[id]?.length).map((id) => <p key={id} className="mt-2 text-sm text-gray-700">{addonNames[id]}: נוסעים {(quoteInput.passengerSelections[id] ?? []).map((index) => index + 1).join(", ")} לפי סדר הנוסעים המוצג</p>)}
+            {(["removeThirdParty", "removeRescue"] as const).map((id) => {
+              const indexes = passengerSelections[id] ?? (id === "removeThirdParty" ? removeThirdParty : removeRescue);
+              const removed = Array.isArray(indexes) ? indexes : indexes ? passengerAges.map((_, index) => index) : [];
+              return removed.length > 0 ? <p key={id} className="mt-3 text-sm text-amber-900">{id === "removeThirdParty" ? "צד ג׳" : "איתור וחילוץ"} הוסר מהבקשה לנוסעים {removed.map((index) => index + 1).join(", ")}; כיסויים במתנה מפורטים בהטבות המועדון.</p> : null;
+            })}
+            {passengerAddonIds.filter((id) => quoteInput.selectedAddons.includes(id) && quoteInput.passengerSelections[id]?.length).map((id) => <p key={id} className="mt-2 text-sm text-gray-700">{addonNames[id]}: נוסעים {(quoteInput.passengerSelections[id] ?? []).map((index) => index + 1).join(", ")} לפי סדר הנוסעים המוצג</p>)}
+            {companyId === "passportcard" && selectedAddons.includes("passportcard:phone1600") && passengerSelections.phone1600?.length ? <p className="mt-2 text-sm text-gray-700">שדרוג טלפון עד $1,600: נוסעים {passengerSelections.phone1600.map((index) => index + 1).join(", ")}</p> : null}
           </div>
 
           {/* Continue */}
@@ -420,6 +428,8 @@ function CheckoutContent() {
             >
               {offerUrl ? "מעבר לאתר חברת הביטוח" : "אין קישור זמין לחברת הביטוח"}
             </button>
+
+            {!offerUrl && <a href="/#contact" className="mt-4 block w-full rounded-xl bg-blue-700 px-4 py-3 text-center font-bold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500">פנו לנציג להשלמת הרכישה</a>}
 
             <p className="mt-3 text-center text-xs text-gray-500">
               פרטי הנסיעה והטבות המועדון אינם מועברים לאתר החברה. יש להזין אותם מחדש ולוודא זכאות, כיסויים ומחיר סופי מול החברה לפני רכישה.

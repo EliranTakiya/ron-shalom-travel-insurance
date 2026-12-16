@@ -115,9 +115,15 @@ function ResultsContent() {
 
   const addonsParam = searchParams.get("addons") || "";
 
-  const selectedAddons = addonsParam
+  const requestedAddons = addonsParam
     ? addonsParam.split(",").filter(Boolean)
     : [];
+  const [upgradedPassengers, setUpgradedPassengers] = useState<number[]>(() => {
+    if (!requestedAddons.includes("passportcard:phone1600")) return [];
+    const savedSelections = parsePassengerSelections(searchParams);
+    return savedSelections.phone1600 ?? savedSelections.phone ?? Array.from({ length: totalPassengers }, (_, index) => index);
+  });
+  const [upgradeDraft, setUpgradeDraft] = useState<number[] | null>(null);
 
   // מבוטחים שנבחרו לכיסוי כבודה
   const baggagePassengersParam = searchParams.get("baggagePassengers") || "";
@@ -135,6 +141,16 @@ function ResultsContent() {
 
   const passengerAges = [...adultAges, ...childAges, ...babyAges];
   const passengerSelections = parsePassengerSelections(searchParams);
+  const phonePassengers = requestedAddons.includes("phone")
+    ? passengerAges.flatMap((_, index) => passengerSelections.phone === undefined || passengerSelections.phone.includes(index) ? [index] : [])
+    : [];
+  const hasPhonePassengers = phonePassengers.length > 0;
+  const eligibleUpgrades = upgradedPassengers.filter((index) => phonePassengers.includes(index));
+  const phoneUpgrade = eligibleUpgrades.length > 0;
+  const selectedAddons = requestedAddons.filter((addon) => addon !== "passportcard:phone1600");
+  if (phoneUpgrade && hasPhonePassengers) selectedAddons.push("passportcard:phone1600");
+  const otherInsurerAddons = selectedAddons.filter((addon) => addon !== "passportcard:phone1600");
+  const teacherPhoneUpgradeUncertain = phoneUpgrade && hasPhonePassengers && choices.some(({ club }) => club === "teachers");
   const quoteInput = {
     destination,
     departure,
@@ -142,7 +158,7 @@ function ResultsContent() {
     ages: passengerAges,
     selectedAddons,
     baggagePassengerCount: baggagePassengers.length,
-    passengerSelections,
+    passengerSelections: { ...passengerSelections, phone1600: eligibleUpgrades },
     extremeSportsStart,
     extremeSportsEnd,
     skiStart,
@@ -150,7 +166,7 @@ function ResultsContent() {
     removeThirdParty,
     removeRescue,
   };
-  const migdalInput = { ...quoteInput, selectedAddons: addonsForInsurer(selectedAddons, "migdal") };
+  const migdalInput = { ...quoteInput, selectedAddons: addonsForInsurer(otherInsurerAddons, "migdal") };
   const migdalComparison = compareClubQuotes("migdal", calculateMigdalQuote(migdalInput), migdalInput, choices);
   const migdalQuote = migdalComparison.quote;
   const insurerIds: InsurerId[] = [
@@ -163,12 +179,12 @@ function ResultsContent() {
   const comparisonsById = {
     migdal: migdalComparison,
     direct: (() => {
-      const input = { ...quoteInput, selectedAddons: addonsForInsurer(selectedAddons, "direct") };
+      const input = { ...quoteInput, selectedAddons: addonsForInsurer(otherInsurerAddons, "direct") };
       return compareClubQuotes("direct", calculateDirectInsuranceQuote(input), input, choices);
     })(),
     ...Object.fromEntries(
       insurerIds.map((id) => {
-        const input = { ...quoteInput, selectedAddons: addonsForInsurer(selectedAddons, id) };
+        const input = { ...quoteInput, selectedAddons: addonsForInsurer(id === "passportcard" ? selectedAddons : otherInsurerAddons, id) };
         return [id, compareClubQuotes(id, calculateInsurerQuote(id, input), input, choices)];
       }),
     ),
@@ -210,7 +226,7 @@ function ResultsContent() {
     },
   ).sort((first, second) => Number(first.missingAddons.length > 0) - Number(second.missingAddons.length > 0));
   const completeCompanies = insuranceCompanies.filter((company) => company.missingAddons.length === 0);
-  const comparisonIncomplete = Object.values(comparisons).some((comparison) => comparison.comparisonUncertain) || insuranceCompanies.length !== companyConfigs.length;
+  const comparisonIncomplete = teacherPhoneUpgradeUncertain || Object.values(comparisons).some((comparison) => comparison.comparisonUncertain) || insuranceCompanies.length !== companyConfigs.length;
   const lowestPrice = Math.min(...completeCompanies.map((company) => company.price));
   const missingCoverageNames = [...new Set(insuranceCompanies.flatMap((company) => company.missingAddons))]
     .map((id) => limitedCoverages[id].name);
@@ -267,6 +283,11 @@ function ResultsContent() {
 
   const buildCheckoutParams = (company: InsuranceCompany) => {
     const params = new URLSearchParams(searchParams.toString());
+    params.set("addons", selectedAddons.filter((addon) => company.id === "passportcard" || addon !== "passportcard:phone1600").join(","));
+    if (company.id === "passportcard" && phoneUpgrade)
+      params.set("phone1600PassengerIndexes", eligibleUpgrades.join(","));
+    else
+      params.delete("phone1600PassengerIndexes");
     params.set("companyId", company.id);
     params.set("company", company.name);
     params.set("appliedClub", company.quote.benefits?.clubId ?? "");
@@ -417,6 +438,9 @@ function ResultsContent() {
                   ימי סקי וספורט חורף: {formatDate(skiDatesAbsent ? departure : skiStart || "")} - {formatDate(skiDatesAbsent ? returnDate : skiEnd || "")}
                 </div>
               )}
+              {selectedAddons.includes("medical") && (
+                <p className="mt-2 text-xs text-amber-900">הרחבת מצב רפואי קיים כפופה לתנאי בריאות תקינה, להצהרת בריאות, לאישור המבטח ולתנאי הפוליסה; אין בכך אישור זכאות אוטומטי.</p>
+              )}
               {(removeThirdParty || removeRescue) && (
                 <div className="mt-2 flex flex-wrap gap-1 text-xs text-amber-800">
                   {removeThirdParty && <span className="rounded-full bg-amber-100 px-2 py-1">צד ג׳ הוסר בבחירה; מתנות מפורטות בכל הצעה</span>}
@@ -465,11 +489,14 @@ function ResultsContent() {
           {insuranceCompanies.map((company, index) => (
             <Fragment key={company.id}>
             {index === 0 && selectedAddons.some((id) => limitedCoverages[id]) && company.missingAddons.length === 0 && <h2 className="font-bold text-gray-900 md:col-span-2 lg:col-span-3">הצעות הכוללות את כל ההרחבות שנבחרו</h2>}
-            {company.missingAddons.length > 0 && (index === 0 || insuranceCompanies[index - 1].missingAddons.length === 0) && <h2 className="mt-4 font-bold text-amber-900 md:col-span-2 lg:col-span-3">הצעות מחברות שאינן מכסות את כל ההרחבות שנבחרו: {missingCoverageNames.join(", ")}. הכיסוי החסר מצוין בכל הצעה.</h2>}
+            {company.missingAddons.length > 0 && (index === 0 || insuranceCompanies[index - 1].missingAddons.length === 0) && <h2 className="mt-4 font-bold text-amber-900 md:col-span-2 lg:col-span-3">הצעות שאינן כוללות את כל ההרחבות שנבחרו: {missingCoverageNames.join(", ")}. הכיסוי החסר מצוין בכל הצעה.</h2>}
             <div
               className="relative rounded-2xl bg-white p-6 shadow-md transition hover:-translate-y-1 hover:shadow-xl"
             >
               {company.missingAddons.length > 0 && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm font-bold text-amber-900">ללא כיסוי: {company.missingAddons.map((id) => limitedCoverages[id].name).join(", ")}</p>}
+              {company.id === "passportcard" && company.missingAddons.includes("competitiveSports") && <p className="mb-4 text-sm text-amber-900">הצעה זו אינה כוללת ספורט תחרותי. <a className="font-bold underline" href="/#contact">פנו לנציג לבירור כיסוי</a>.</p>}
+              {company.id === "passportcard" && teacherPhoneUpgradeUncertain && <p role="alert" className="mb-4 text-sm text-amber-900">חישוב הטבת מועדון המורים לשדרוג הטלפון עשוי שלא לשקף במדויק את בחירת הנוסעים. יש לוודא את המחיר מול חברת הביטוח.</p>}
+              {company.id === "passportcard" && <div className="mb-4 text-sm font-bold"><span className="rounded bg-blue-100 px-2 py-1 text-blue-900">מומלצת</span></div>}
               {!comparisonIncomplete && company.missingAddons.length === 0 && company.price === lowestPrice && (
                 <div className="mb-4 flex flex-wrap gap-2 text-sm font-bold">
                   <span className="rounded bg-green-100 px-2 py-1 text-green-900">המחיר הנמוך ביותר לכיסויים שנבחרו</span>
@@ -563,6 +590,16 @@ function ResultsContent() {
                 <div>✓ שירות 24/7</div>
               </div>
 
+              {company.id === "passportcard" && hasPhonePassengers && (
+                <div className="mt-4 text-sm text-gray-900">
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input type="checkbox" checked={phoneUpgrade} onChange={(event) => event.target.checked ? setUpgradeDraft(phonePassengers) : setUpgradedPassengers([])} className="mt-1 h-4 w-4" />
+                    <span>שדרוג כיסוי הטלפון מ-$800 ל-$1,600 ($2.10 ליום לנוסע במקום התעריף הרגיל)</span>
+                  </label>
+                  {phoneUpgrade && <button type="button" className="mt-2 font-bold text-blue-700 underline" onClick={() => setUpgradeDraft(eligibleUpgrades)}>שינוי נוסעים לשדרוג ({eligibleUpgrades.length})</button>}
+                </div>
+              )}
+
               {/* Buttons */}
               <div className="mt-6 flex gap-3">
                 <button
@@ -600,6 +637,28 @@ function ResultsContent() {
           </div>
         )}
       </section>
+
+      {upgradeDraft !== null && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="upgrade-passengers-title" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+            <h2 id="upgrade-passengers-title" className="text-lg font-bold">בחירת נוסעים לשדרוג כיסוי הטלפון</h2>
+            <label className="mt-4 flex items-center gap-3 border-b pb-3 font-bold">
+              <input type="checkbox" checked={phonePassengers.every((index) => upgradeDraft.includes(index))} onChange={(event) => setUpgradeDraft(event.target.checked ? phonePassengers : [])} />
+              כל הנוסעים עם כיסוי טלפון
+            </label>
+            <div className="mt-3 space-y-3">
+              {phonePassengers.map((index) => (
+                <label key={index} className="flex items-center gap-3">
+                  <input type="checkbox" checked={upgradeDraft.includes(index)} onChange={(event) => setUpgradeDraft(event.target.checked ? [...upgradeDraft, index] : upgradeDraft.filter((item) => item !== index))} />
+                  נוסע {index + 1}, גיל {passengerAges[index]}
+                </label>
+              ))}
+            </div>
+            <button type="button" onClick={() => { setUpgradedPassengers(upgradeDraft); setUpgradeDraft(null); }} className="mt-6 w-full rounded-lg bg-green-600 p-3 font-bold text-white">שמירת הבחירה</button>
+            <button type="button" onClick={() => setUpgradeDraft(null)} className="mt-2 w-full rounded-lg border p-3">ביטול</button>
+          </section>
+        </div>
+      )}
 
       {/* Details Modal */}
       {selectedCompany && (

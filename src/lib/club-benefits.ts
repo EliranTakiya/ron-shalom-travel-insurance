@@ -1,6 +1,7 @@
 import { calculateDirectInsuranceQuote } from "@/lib/direct-insurance-pricing";
 import {
   calculateInsurerQuote,
+  isCoverageRemoved,
   type InsurerId,
   type InsurerQuoteInput,
 } from "@/lib/insurer-pricing";
@@ -271,8 +272,23 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
     date.setUTCDate(date.getUTCDate() + Math.min(duration, days) - 1);
     return date.toISOString().slice(0, 10);
   };
+  const allPassengerIndexes = input.ages.map((_, index) => index);
+  const removalIndexes = (coverage: "removeRescue" | "removeThirdParty") =>
+    allPassengerIndexes.filter((index) => isCoverageRemoved(input, coverage, index));
+  const selectionsFor = (passengerIndexes: number[]) => ({
+    ...Object.fromEntries(Object.entries(input.passengerSelections ?? {}).map(([addon, selected]) => [
+      addon,
+      passengerIndexes.flatMap((originalIndex, index) => selected.includes(originalIndex) ? [index] : []),
+    ])),
+    removeRescue: passengerIndexes.flatMap((originalIndex, index) =>
+      isCoverageRemoved(input, "removeRescue", originalIndex) ? [index] : [],
+    ),
+    removeThirdParty: passengerIndexes.flatMap((originalIndex, index) =>
+      isCoverageRemoved(input, "removeThirdParty", originalIndex) ? [index] : [],
+    ),
+  });
   const freeRescue = () => {
-    if (input.removeRescue) {
+    if (removalIndexes("removeRescue").length === input.ages.length) {
       note(
         "conditional",
         "Rescue was removed from the quote; the club benefit does not add coverage.",
@@ -286,7 +302,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       );
       return false;
     }
-    const without = quoteFor(insurerId, { ...input, removeRescue: true });
+    const without = quoteFor(insurerId, { ...input, removeRescue: true, passengerSelections: { ...input.passengerSelections, removeRescue: allPassengerIndexes } });
     if (
       without.price === null ||
       without.basePremium === undefined ||
@@ -316,7 +332,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
     return saving > 0;
   };
   const freeThirdParty = () => {
-    if (input.removeThirdParty) {
+    if (removalIndexes("removeThirdParty").length === input.ages.length) {
       note(
         "conditional",
         "Third-party coverage was removed; the club benefit does not add it.",
@@ -328,7 +344,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       return;
     }
     if (insurerId === "migdal") {
-      const without = quoteFor(insurerId, { ...input, removeThirdParty: true });
+      const without = quoteFor(insurerId, { ...input, removeThirdParty: true, passengerSelections: { ...input.passengerSelections, removeThirdParty: allPassengerIndexes } });
       if (
         !without.error &&
         without.basePremium !== undefined &&
@@ -350,6 +366,16 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       "conditional",
       "Third-party benefit is conditional on the insurer's actual coverage; no additional coverage was added or valued.",
     );
+  };
+  const restoreRescue = () => {
+    const removed = removalIndexes("removeRescue");
+    if (removed.length) gift("rescue", removed.length === input.ages.length ? "איתור וחילוץ במתנה לכל הנוסעים" : "איתור וחילוץ במתנה", removed);
+    return removed.length < input.ages.length ? freeRescue() : false;
+  };
+  const restoreThirdParty = () => {
+    const removed = removalIndexes("removeThirdParty");
+    if (removed.length) gift("third-party", removed.length === input.ages.length ? "כיסוי צד ג׳ במתנה לכל הנוסעים" : "כיסוי צד ג׳ במתנה", removed);
+    if (removed.length < input.ages.length) freeThirdParty();
   };
   const dayBenefits = (
     freeDays: number,
@@ -376,6 +402,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       const quote = quoteFor("harel", {
         ...input,
         removeRescue: removeRescue || input.removeRescue,
+        passengerSelections: removeRescue ? { ...input.passengerSelections, removeRescue: allPassengerIndexes } : input.passengerSelections,
         returnDate: date.toISOString().slice(0, 10),
         selectedAddons: [],
       });
@@ -446,10 +473,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       else if (insurerId === "menora")
         percent(paidIndexes(), 22, "22% off the total.");
       else if (insurerId === "harel") {
-        if (input.removeRescue)
-          gift("rescue", "איתור וחילוץ במתנה לכל הנוסעים");
-        else
-          freeRescue();
+        restoreRescue();
         percent(
           paidIndexes(),
           15,
@@ -466,10 +490,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       } else if (insurerId === "migdal") {
         free(["baggage"], "Selected baggage premium is free.");
         gift("baggage", "כיסוי כבודה במתנה לכל הנוסעים");
-        if (input.removeRescue)
-          gift("rescue", "איתור וחילוץ במתנה לכל הנוסעים");
-        else
-          freeRescue();
+        restoreRescue();
         if (duration > 14)
           percent(
             indexes(["base"]),
@@ -483,10 +504,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       if (insurerId === "menora")
         percent(paidIndexes(), 22, "22% off the total.");
       else if (insurerId === "harel") {
-        if (input.removeRescue)
-          gift("rescue", "איתור וחילוץ במתנה לכל הנוסעים");
-        else
-          freeRescue();
+        restoreRescue();
         percent(
           paidIndexes(),
           15,
@@ -502,10 +520,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       break;
     case "doctors":
       if (insurerId === "harel") {
-        if (input.removeRescue)
-          gift("rescue", "איתור וחילוץ במתנה לכל הנוסעים");
-        else
-          freeRescue();
+        restoreRescue();
       }
       if (insurerId === "harel" || insurerId === "clal")
         percent(
@@ -535,10 +550,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
         );
       break;
     case "teachers": {
-      if (input.removeThirdParty)
-        gift("third-party", "כיסוי צד ג׳ במתנה לכל הנוסעים");
-      else
-        freeThirdParty();
+      restoreThirdParty();
       gift("baggage", "כיסוי כבודה במתנה", undefined, input.departure, firstDaysEnd(8));
       if (duration > 8)
         note("conditional", "Baggage after the free days is included only for passengers who selected it; other passengers have no quoted baggage after day 8.");
@@ -674,7 +686,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
               ...input,
               ages: [age],
               planSelectionAges: input.planSelectionAges ?? input.ages,
-              passengerSelections: selections,
+              passengerSelections: { ...selectionsFor([index]), ...selections },
               baggagePassengerCount: 0,
             };
             const originalPassenger = quoteFor(insurerId, passengerInput);
@@ -771,13 +783,13 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
         note("not_applicable", "The MAMI base discount applies only to Menora.");
         break;
       }
-      const singleQuotes = input.ages.map((age) =>
+      const singleQuotes = input.ages.map((age, index) =>
         quoteFor(insurerId, {
           ...input,
           ages: [age],
           planSelectionAges: input.planSelectionAges ?? input.ages,
           selectedAddons: [],
-          passengerSelections: undefined,
+          passengerSelections: selectionsFor([index]),
           baggagePassengerCount: 0,
         }),
       );
@@ -909,11 +921,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
         );
         break;
       }
-      let rescueDiscounted = false;
-      if (input.removeRescue)
-        gift("rescue", "איתור וחילוץ במתנה לכל הנוסעים");
-      else
-        rescueDiscounted = freeRescue();
+      const rescueDiscounted = restoreRescue();
       if (flags.calConfirmed) {
         dayBenefits(5, 0, "Hitechzone", rescueDiscounted, false);
       } else
@@ -921,10 +929,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           "conditional",
           "Five free base days require confirmation of the cal card.",
         );
-      if (input.removeThirdParty)
-        gift("third-party", "כיסוי צד ג׳ במתנה לכל הנוסעים");
-      else
-        freeThirdParty();
+      restoreThirdParty();
       percent(
         indexes(["extremeSports"]),
         50,
@@ -953,6 +958,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           return quoteFor("harel", {
             ...input,
             ages: eligible.map((index) => input.ages[index]),
+            passengerSelections: selectionsFor(eligible),
             returnDate: date.toISOString().slice(0, 10),
             selectedAddons: [],
           });

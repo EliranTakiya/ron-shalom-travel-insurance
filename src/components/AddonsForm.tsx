@@ -159,8 +159,10 @@ export default function AddonsForm({
   const [activeSport, setActiveSport] = useState<"extremeSports" | "ski" | null>(null);
   const [limitedNotice, setLimitedNotice] = useState<string | null>(null);
   const [passengerDialog, setPassengerDialog] = useState<PassengerAddonId | null>(null);
+  const [removalDialog, setRemovalDialog] = useState<"removeThirdParty" | "removeRescue" | null>(null);
+  const [removalDraft, setRemovalDraft] = useState<number[]>([]);
   const passengerSelections: PassengerSelections = adults + children + babies === 1
-    ? Object.fromEntries(passengerAddonIds.filter((id) => addons.includes(id)).map((id) => [id, [0]]))
+    ? { ...savedPassengerSelections, ...Object.fromEntries(passengerAddonIds.filter((id) => addons.includes(id)).map((id) => [id, [0]])) }
     : savedPassengerSelections;
   const [sportsCalendarMonth, setSportsCalendarMonth] = useState(() => new Date());
   const [sportsRangeStep, setSportsRangeStep] = useState<"start" | "end">("start");
@@ -293,6 +295,12 @@ export default function AddonsForm({
     setShowBaggagePassenger(true);
   };
 
+  const openRemoval = (id: "removeThirdParty" | "removeRescue") => {
+    const legacy = id === "removeThirdParty" ? removeThirdParty : removeRescue;
+    setRemovalDraft(savedPassengerSelections[id] ?? (legacy ? Array.from({ length: adults + children + babies }, (_, index) => index) : []));
+    setRemovalDialog(id);
+  };
+
   const getPassengerOptions = () => {
     const passengers: string[] = [];
 
@@ -379,6 +387,7 @@ export default function AddonsForm({
       // כל הנוסעים שנבחרו לכבודה
       baggagePassengers: (passengerSelections.baggage ?? []).map((index) => getPassengerOptions()[index]).filter(Boolean).join("|"),
       ...Object.fromEntries(passengerAddonIds.map((id) => [`${id}PassengerIndexes`, (passengerSelections[id] ?? []).join(",")])),
+      ...Object.fromEntries((["removeRescue", "removeThirdParty"] as const).flatMap((id) => savedPassengerSelections[id] === undefined ? [] : [[`${id}PassengerIndexes`, savedPassengerSelections[id].join(",")]])),
     });
 
   const handleCompare = () => {
@@ -426,16 +435,16 @@ export default function AddonsForm({
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <button
               type="button"
-              aria-pressed={removeThirdParty}
-              onClick={() => setRemoveThirdParty(!removeThirdParty)}
+              aria-pressed={removeThirdParty || (savedPassengerSelections.removeThirdParty?.length ?? 0) > 0}
+              onClick={() => openRemoval("removeThirdParty")}
               className={`rounded-xl border-2 p-4 text-right transition ${
-                removeThirdParty
+                removeThirdParty || (savedPassengerSelections.removeThirdParty?.length ?? 0) > 0
                   ? "border-amber-500 bg-amber-50"
                   : "border-gray-200 bg-white hover:border-blue-300"
               }`}
             >
               <span className="block font-bold text-gray-900">
-                {removeThirdParty ? "✓ הסר צד ג׳" : "צד ג׳ כלול"}
+                {removeThirdParty || (savedPassengerSelections.removeThirdParty?.length ?? 0) > 0 ? "✓ הסר צד ג׳" : "צד ג׳ כלול"}
               </span>
               <span className="mt-1 block text-sm text-gray-500">
                 החיסכון יחול רק בחברות שגובות תשלום עבור הכיסוי.
@@ -443,16 +452,16 @@ export default function AddonsForm({
             </button>
             <button
               type="button"
-              aria-pressed={removeRescue}
-              onClick={() => setRemoveRescue(!removeRescue)}
+              aria-pressed={removeRescue || (savedPassengerSelections.removeRescue?.length ?? 0) > 0}
+              onClick={() => openRemoval("removeRescue")}
               className={`rounded-xl border-2 p-4 text-right transition ${
-                removeRescue
+                removeRescue || (savedPassengerSelections.removeRescue?.length ?? 0) > 0
                   ? "border-amber-500 bg-amber-50"
                   : "border-gray-200 bg-white hover:border-blue-300"
               }`}
             >
               <span className="block font-bold text-gray-900">
-                {removeRescue ? "✓ הסר איתור וחילוץ" : "איתור וחילוץ כלול"}
+                {removeRescue || (savedPassengerSelections.removeRescue?.length ?? 0) > 0 ? "✓ הסר איתור וחילוץ" : "איתור וחילוץ כלול"}
               </span>
               <span className="mt-1 block text-sm text-gray-500">
                 המחיר יופחת לפי הסכום שכל חברה מייחסת לכיסוי.
@@ -640,6 +649,7 @@ export default function AddonsForm({
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4">
           <section role="dialog" aria-modal="true" aria-labelledby="passenger-selection-title" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
             <h3 id="passenger-selection-title" className="text-xl font-bold">עבור אילו מבוטחים? {addonOptions.find((option) => option.id === passengerDialog)?.title}</h3>
+            <label className="mt-4 flex items-center gap-3 rounded-lg border p-3 font-bold"><input type="checkbox" checked={passengerOptions.length > 0 && passengerOptions.every((_, index) => (passengerSelections[passengerDialog] ?? []).includes(index))} onChange={(event) => setPassengerSelections((current) => ({ ...current, [passengerDialog]: event.target.checked ? passengerOptions.map((_, index) => index) : [] }))} /> כל הנוסעים</label>
             <div className="mt-4 space-y-2">
               {passengerOptions.map((passenger, index) => {
                 const selected = (passengerSelections[passengerDialog] ?? []).includes(index);
@@ -647,7 +657,20 @@ export default function AddonsForm({
               })}
             </div>
             <button type="button" disabled={!passengerSelections[passengerDialog]?.length} onClick={() => setPassengerDialog(null)} className="mt-5 w-full rounded-lg bg-green-600 p-3 font-bold text-white disabled:bg-gray-300">אישור בחירה</button>
-            <button type="button" onClick={() => setPassengerDialog(null)} className="mt-2 w-full rounded-lg border p-3">ביטול</button>
+            <button type="button" onClick={() => { if (!passengerSelections[passengerDialog]?.length) setAddons(addons.filter((id) => id !== passengerDialog)); setPassengerDialog(null); }} className="mt-2 w-full rounded-lg border p-3">ביטול</button>
+          </section>
+        </div>
+      )}
+      {removalDialog && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="removal-selection-title" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+            <h3 id="removal-selection-title" className="text-xl font-bold">למי להסיר {removalDialog === "removeRescue" ? "איתור וחילוץ" : "צד ג׳"}?</h3>
+            <label className="mt-4 flex items-center gap-3 rounded-lg border p-3 font-bold"><input type="checkbox" checked={passengerOptions.length > 0 && passengerOptions.every((_, index) => removalDraft.includes(index))} onChange={(event) => setRemovalDraft(event.target.checked ? passengerOptions.map((_, index) => index) : [])} /> כל הנוסעים</label>
+            <div className="mt-4 space-y-2">
+              {passengerOptions.map((passenger, index) => <label key={passenger} className="flex items-center gap-3 rounded-lg border p-3"><input type="checkbox" checked={removalDraft.includes(index)} onChange={(event) => setRemovalDraft(event.target.checked ? [...removalDraft, index] : removalDraft.filter((item) => item !== index))} /> {passenger}</label>)}
+            </div>
+            <button type="button" onClick={() => { setPassengerSelections((current) => ({ ...current, [removalDialog]: removalDraft })); if (removalDialog === "removeRescue") setRemoveRescue(false); else setRemoveThirdParty(false); setRemovalDialog(null); }} className="mt-5 w-full rounded-lg bg-green-600 p-3 font-bold text-white">אישור בחירה</button>
+            <button type="button" onClick={() => setRemovalDialog(null)} className="mt-2 w-full rounded-lg border p-3">ביטול</button>
           </section>
         </div>
       )}

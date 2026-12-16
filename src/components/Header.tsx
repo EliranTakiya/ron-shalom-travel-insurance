@@ -9,6 +9,35 @@ export default function Header() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showTripButton, setShowTripButton] = useState(false);
+  const [hasTripSelection, setHasTripSelection] = useState(false);
+  const [hasClubSelection, setHasClubSelection] = useState(false);
+
+  useEffect(() => {
+    const updateSelection = () => {
+      try {
+        const data = JSON.parse(sessionStorage.getItem("ron-shalom-trip-data") ?? "{}");
+        setHasTripSelection(Boolean(
+          data.destination || data.departure || data.returnDate ||
+          data.adults > 1 || data.children > 0 || data.babies > 0 ||
+          data.adultAges?.some((age: number | null) => age !== null) ||
+          data.childAges?.some((age: number | null) => age !== null) ||
+          data.babyAges?.some((age: number | null) => age !== null) ||
+          data.addons?.length || data.removeThirdParty || data.removeRescue ||
+          Object.values(data.passengerSelections ?? {}).some((selection) => Array.isArray(selection) && selection.length > 0)
+        ));
+      } catch {
+        setHasTripSelection(false);
+      }
+    };
+    const updateClub = (event: Event) => setHasClubSelection(Boolean((event as CustomEvent<boolean>).detail));
+    updateSelection();
+    window.addEventListener("trip-data-updated", updateSelection);
+    window.addEventListener("club-selection-updated", updateClub);
+    return () => {
+      window.removeEventListener("trip-data-updated", updateSelection);
+      window.removeEventListener("club-selection-updated", updateClub);
+    };
+  }, []);
 
   useEffect(() => {
     const updateTripButtonVisibility = () => {
@@ -292,7 +321,7 @@ export default function Header() {
           className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-4 py-2 text-sm font-medium text-slate-700 shadow-md backdrop-blur transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
         >
           <span aria-hidden="true">✈</span>
-          השווה לי ביטוח
+          {hasTripSelection || hasClubSelection ? "עדכן פרטי נסיעה" : "השווה לי ביטוח"}
         </button>
       </div>
     </>

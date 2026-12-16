@@ -54,14 +54,16 @@ export default function ClubSelection({
       <h3 className="text-xl font-bold text-gray-900">בחירת מועדון</h3>
       <fieldset className="mt-5">
         <legend className="font-medium text-gray-700">בחרו את כל המועדונים שבהם אתם חברים</legend>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-2 gap-2">
         {clubs.map((item) => (
-          <label key={item.id} className="flex items-center gap-3 rounded-lg border border-gray-300 bg-white p-3">
-            <input type="checkbox" checked={selected.includes(item.id)} onChange={(event) => {
-              setSelected(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id));
+          <label key={item.id} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm sm:gap-3 sm:p-3 sm:text-base">
+            <input className="shrink-0" type="checkbox" checked={selected.includes(item.id)} onChange={(event) => {
+              const next = event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id);
+              setSelected(next);
+              window.dispatchEvent(new CustomEvent("club-selection-updated", { detail: next.length > 0 }));
               setAnswers({});
             }} />
-            {item.name}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
           </label>
         ))}
         </div>

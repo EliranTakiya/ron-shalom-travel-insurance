@@ -72,6 +72,136 @@ const consistent = (result) => {
   assert.ok(result.priceLines.every((item) => item.amount >= 0));
 };
 
+test("PassportCard phone upgrade prices only selected passengers at the higher rate", () => {
+  const data = input({ ages: [26, 35, 40], selectedAddons: ["phone", "passportcard:phone1600"], passengerSelections: { phone: [0, 1], phone1600: [1] }, baggagePassengerCount: 0 });
+  const result = calculateInsurerQuote("passportcard", data);
+  assert.equal(result.error, null);
+  assert.equal(line(result, "phone"), 16);
+  assert.equal(line(result, "phone1600"), 21);
+  consistent(result);
+});
+
+test("teachers benefit applies to the selected additional passenger's upgraded phone", () => {
+  const data = input({ ages: [26, 35], returnDate: "2026-01-01", selectedAddons: ["phone", "passportcard:phone1600"], passengerSelections: { phone: [0, 1], phone1600: [1] }, baggagePassengerCount: 0 });
+  const original = calculateInsurerQuote("passportcard", data);
+  const result = calculateClubBenefits("passportcard", original, data, "teachers");
+  assert.equal(line(result, "phone"), 1.6);
+  assert.equal(line(result, "phone1600"), 1.78);
+  assert.ok(result.benefits.messages.some((item) => item.message.includes("additional travelers' remaining insurance premiums")));
+  consistent(result);
+});
+
+test("PassportCard combined camera and laptop covers the union of selected passengers", () => {
+  const data = input({ ages: [26, 35, 40], selectedAddons: ["camera", "laptop"], passengerSelections: { camera: [0, 1], laptop: [1, 2] }, baggagePassengerCount: 0 });
+  const result = calculateInsurerQuote("passportcard", data);
+  assert.equal(result.error, null);
+  assert.equal(line(result, "camera"), 15);
+  consistent(result);
+});
+
+test("per-passenger removal matches individual premiums across insurers and Maccabi", () => {
+  const data = input({ ages: [12, 35, 65], returnDate: "2026-01-20", selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [0, 2], removeThirdParty: [1] } });
+  for (const insurer of ["harel", "menora", "passportcard", "clal", "phoenix", "direct", "migdal", "maccabi"]) {
+    const calculate = insurer === "maccabi" ? (value) => calculateMigdalQuote(value, { memberClub: "maccabi" }) : (value) => quote(insurer, value);
+    const group = calculate(data);
+    assert.equal(group.error, null, insurer);
+    const singles = data.ages.map((age, index) => calculate({
+      ...data,
+      ages: [age],
+      planSelectionAges: data.ages,
+      passengerSelections: { removeRescue: [0, 2].includes(index) ? [0] : [], removeThirdParty: index === 1 ? [0] : [] },
+    }));
+    for (const field of ["price", "basePremium", "coveragePremium", "addOnsPremium"]) {
+      assert.equal(Math.round(group[field] * 100), singles.reduce((sum, item) => sum + Math.round(item[field] * 100), 0), `${insurer} ${field}`);
+    }
+    consistent(group);
+  }
+});
+
+test("legacy removal flags and explicit empty or complete selections have correct precedence", () => {
+  const data = input({ ages: [12, 35], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: {} });
+  for (const insurer of ["harel", "menora", "passportcard", "clal", "phoenix", "direct", "migdal", "maccabi"]) {
+    const calculate = insurer === "maccabi" ? (value) => calculateMigdalQuote(value, { memberClub: "maccabi" }) : (value) => quote(insurer, value);
+    const legacy = { ...data, removeRescue: true, removeThirdParty: true };
+    assert.deepEqual(calculate({ ...legacy, passengerSelections: { removeRescue: [0, 1], removeThirdParty: [0, 1] } }), calculate(legacy), insurer);
+    assert.deepEqual(calculate({ ...legacy, passengerSelections: { removeRescue: [], removeThirdParty: [] } }), calculate(data), insurer);
+  }
+});
+
+test("mixed removals retain the correct separately billed and included coverage components", () => {
+  const data = input({ ages: [12, 35, 40], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [0, 2], removeThirdParty: [1] } });
+  const clal = quote("clal", data);
+  assert.equal(clal.coveragePremium, 2);
+  assert.equal(line(clal, "rescue"), 2);
+  for (const [returnDate, rescueAmount] of [["2026-01-10", 0], ["2026-01-20", 4]]) {
+    const result = calculateMigdalQuote({ ...data, returnDate });
+    assert.equal(line(result, "included-איתור וחילוץ"), rescueAmount);
+    assert.equal(line(result, "included-חבות כלפי צד שלישי"), returnDate.endsWith("10") ? 4 : 8);
+    consistent(result);
+  }
+  const member = calculateMigdalQuote(data, { memberClub: "maccabi" });
+  assert.equal(line(member, "included-איתור וחילוץ"), 2);
+  const allIncluded = calculateMigdalQuote({ ...data, passengerSelections: { removeRescue: [], removeThirdParty: [] } }, { memberClub: "maccabi" });
+  assert.equal(Math.round((allIncluded.basePremium - member.basePremium) * 100), 300);
+  consistent(member);
+});
+
+test("Maccabi club applies member rates with mixed removals", () => {
+  const data = input({ ages: [12, 35, 40], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [0, 2], removeThirdParty: [1] } });
+  const original = quote("migdal", data);
+  const result = calculateClubBenefits("migdal", original, data, "maccabi");
+  const member = calculateMigdalQuote(data, { memberClub: "maccabi" });
+  assert.equal(result.price, member.price);
+  assert.deepEqual(result.priceLines, member.priceLines);
+  assert.equal(result.benefits.savings, Math.max(0, Math.round((original.price - member.price) * 100)) / 100);
+  consistent(result);
+});
+
+test("Hitechzone free days do not re-discount rescue for partially removed passengers", () => {
+  const data = input({ ages: [30, 40], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [1] } });
+  const result = calculateClubBenefits("harel", quote("harel", data), data, "hitechzone", { calConfirmed: true });
+  assert.equal(result.benefits.messages.find((message) => message.message.includes("base days 1-5 free")).savings, 23);
+  assert.equal(result.price, 23);
+  consistent(result);
+});
+
+test("mixed club rescue and third-party benefits target removed passengers and value only remaining premiums", () => {
+  const rescue = input({ ages: [30, 40], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [1] } });
+  for (const club of ["hot", "ashmoret", "doctors", "hitechzone"]) {
+    const result = calculateClubBenefits("harel", quote("harel", rescue), rescue, club);
+    assert.deepEqual(result.benefits.gifts.find((gift) => gift.id === "rescue").passengerIndexes, [1]);
+    assert.equal(result.benefits.messages.find((message) => message.message === "Selected rescue coverage: free premium.").savings, 2);
+    consistent(result);
+  }
+  const third = input({ ages: [30, 40], returnDate: "2026-01-20", selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeThirdParty: [1] } });
+  const result = calculateClubBenefits("migdal", quote("migdal", third), third, "teachers");
+  assert.deepEqual(result.benefits.gifts.find((gift) => gift.id === "third-party").passengerIndexes, [1]);
+  assert.equal(result.benefits.messages.find((message) => message.message === "Selected third-party coverage: free premium.").savings, 4);
+  consistent(result);
+});
+
+test("teachers and MAMI reconstruct mixed passenger premiums", () => {
+  const data = input({ ages: [12, 35, 40], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [0, 2], removeThirdParty: [1] } });
+  for (const insurer of ["harel", "menora", "clal", "direct", "migdal"]) {
+    const result = calculateClubBenefits(insurer, quote(insurer, data), data, "teachers");
+    assert.ok(result.benefits.messages.some((message) => message.message.includes("eligible additional travelers' remaining")), insurer);
+    assert.ok(!result.benefits.messages.some((message) => message.message.includes("cannot be reconstructed")), insurer);
+    consistent(result);
+  }
+  const mami = calculateClubBenefits("menora", quote("menora", data), data, "mami");
+  assert.ok(mami.benefits.messages.some((message) => message.message.includes("passengers aged 18")));
+  assert.equal(mami.benefits.savings, 5.55);
+  consistent(mami);
+});
+
+test("Diners remaps indexes to its adult and child subset", () => {
+  const data = input({ ages: [70, 40, 12], selectedAddons: [], baggagePassengerCount: 0, passengerSelections: { removeRescue: [0] } });
+  const result = calculateClubBenefits("harel", quote("harel", data), data, "diners_cal");
+  const firstFiveDaySavings = result.benefits.messages.find((message) => message.message.includes("base days 1-5 free"));
+  assert.equal(firstFiveDaySavings.savings, 35.5);
+  consistent(result);
+});
+
 test("Direct medical addon uses preexisting condition age rates", () => {
   for (const [age, rate] of [[0, 2.64], [60, 2.64], [61, 4], [65, 4], [66, 5], [75, 5], [76, 7.5], [80, 7.5], [81, 16.5], [85, 16.5]]) {
     const data = input({ ages: [age], returnDate: "2026-01-03", selectedAddons: ["medical"], baggagePassengerCount: 0 });

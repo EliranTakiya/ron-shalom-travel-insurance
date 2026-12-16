@@ -11,7 +11,7 @@ export type InsurerQuoteInput = {
   planSelectionAges?: number[];
   selectedAddons: string[];
   baggagePassengerCount: number;
-  passengerSelections?: PassengerSelections;
+  passengerSelections?: PassengerSelections & { removeRescue?: number[]; removeThirdParty?: number[] };
   extremeSportsStart?: string;
   extremeSportsEnd?: string;
   skiStart?: string;
@@ -42,6 +42,14 @@ export type InsurerQuote = {
   underwritingRequired: boolean;
   sourceNote: string;
 };
+
+export function isCoverageRemoved(
+  input: Pick<InsurerQuoteInput, "passengerSelections" | "removeRescue" | "removeThirdParty">,
+  coverage: "removeRescue" | "removeThirdParty",
+  index: number,
+): boolean {
+  return input.passengerSelections?.[coverage]?.includes(index) ?? !!input[coverage];
+}
 
 type AgeBand = {
   from: number;
@@ -506,7 +514,6 @@ export function calculateInsurerQuote(
   });
   const selectedAddons = scopedAddons.filter((addon) => {
     if (insurerId === "harel" && addon === "cancellation" && scopedAddons.includes("cancellation10k")) return false;
-    if (insurerId === "passportcard" && addon === "phone" && scopedAddons.includes("phone1600")) return false;
     if (insurerId === "passportcard" && addon === "laptop" && scopedAddons.some((item) => ["laptop1500", "laptop2000"].includes(item))) return false;
     return true;
   });
@@ -536,8 +543,14 @@ export function calculateInsurerQuote(
   ) {
     return errorQuote(insurerId, companyName, durationDays, "טווח תאריכי הספורט האתגרי לא תקין או חורג מתאריכי הנסיעה.");
   }
-  const passengerRates = input.ages.map((age) =>
-    getBaseDailyRate(insurerId, age, durationDays, isUsa, isAmericas, input.removeRescue ?? false),
+  const removedRescue = input.ages.map((_, index) => isCoverageRemoved(input, "removeRescue", index));
+  const removedThirdParty = input.ages.map((_, index) => isCoverageRemoved(input, "removeThirdParty", index));
+  const allRescueRemoved = removedRescue.every(Boolean);
+  const anyRescueRemoved = removedRescue.some(Boolean);
+  const allThirdPartyRemoved = removedThirdParty.every(Boolean);
+  const anyThirdPartyRemoved = removedThirdParty.some(Boolean);
+  const passengerRates = input.ages.map((age, index) =>
+    getBaseDailyRate(insurerId, age, durationDays, isUsa, isAmericas, removedRescue[index]),
   );
   const baseError = passengerRates.find((rate) => rate.error)?.error;
   const underwritingRequired = passengerRates.some((rate) => rate.underwritingRequired);
@@ -546,8 +559,8 @@ export function calculateInsurerQuote(
     return errorQuote(insurerId, companyName, durationDays, "משך הנסיעה חורג מתקופת הביטוח המרבית שפורסמה לגיל הנוסעים.", underwritingRequired);
   }
 
-  const ratesWithCoverageRemoval = passengerRates.map((rate) => {
-    if (!input.removeRescue || ["harel", "menora", "clal", "direct"].includes(insurerId)) {
+  const ratesWithCoverageRemoval = passengerRates.map((rate, index) => {
+    if (!removedRescue[index] || ["harel", "menora", "clal", "direct"].includes(insurerId)) {
       return rate;
     }
     return {
@@ -560,8 +573,8 @@ export function calculateInsurerQuote(
     0,
   );
   const rescueCents =
-    insurerId === "clal" && !input.removeRescue
-      ? input.ages.length * durationDays * 20
+    insurerId === "clal"
+      ? removedRescue.filter((removed) => !removed).length * durationDays * 20
       : 0;
   let addOnsCents = 0;
   const priceLines: NonNullable<InsurerQuote["priceLines"]> = [
@@ -570,7 +583,7 @@ export function calculateInsurerQuote(
       name: `ביטוח בסיס - ${companyName}`,
       description: [
         isUsa ? "תעריף לארצות הברית" : isAmericas ? "תעריף ליעד באמריקה" : "תעריף לכל היעדים",
-        input.removeRescue && ["harel", "menora"].includes(insurerId) ? "איתור וחילוץ הוסר מהתעריף" : "",
+        anyRescueRemoved && ["harel", "menora"].includes(insurerId) ? (allRescueRemoved ? "איתור וחילוץ הוסר מהתעריף" : "איתור וחילוץ הוסר מהתעריף עבור חלק מהנוסעים") : "",
       ].filter(Boolean).join("; "),
       amount: baseCents / 100,
     },
@@ -581,14 +594,14 @@ export function calculateInsurerQuote(
       name: "איתור, חיפוש וחילוץ",
       description:
         insurerId === "clal"
-          ? input.removeRescue
+          ? allRescueRemoved
             ? "הוסר מהמחיר"
-            : "$0.20 ליום לנוסע; מחושב בנפרד מביטוח הבסיס"
-          : input.removeRescue
+            : anyRescueRemoved ? "$0.20 ליום לנוסע מכוסה; מחושב בנפרד מביטוח הבסיס" : "$0.20 ליום לנוסע; מחושב בנפרד מביטוח הבסיס"
+          : allRescueRemoved
             ? "הוסר ממחיר הבסיס"
-            : "כלול במחיר הבסיס; לא נוספה פרמיה נפרדת",
+            : anyRescueRemoved ? "כלול במחיר הבסיס עבור חלק מהנוסעים" : "כלול במחיר הבסיס; לא נוספה פרמיה נפרדת",
       amount: rescueCents / 100,
-      includedInBase: insurerId === "clal" ? false : !input.removeRescue,
+      includedInBase: insurerId === "clal" ? false : !allRescueRemoved,
     });
   }
 
@@ -602,9 +615,17 @@ export function calculateInsurerQuote(
   for (const addon of billedAddons) {
     const addonDays = addon === "ski" ? skiDays ?? durationDays : addon === "extremeSports" && insurerId !== "passportcard"
       ? sportsCoverageDays ?? durationDays : durationDays;
-    const addonAges = addon === "devices" && !selectedAddons.includes("camera")
-      ? input.ages.filter((_, index) => ["phone", "laptop"].some((id) => selectedAddons.includes(id) && (!input.passengerSelections?.[id as "phone" | "laptop"] || input.passengerSelections[id as "phone" | "laptop"]?.includes(index))))
-      : coveredAges(input.ages, addon, input.passengerSelections, input.baggagePassengerCount);
+    const addonAges = addon === "devices"
+      ? input.ages.filter((_, index) => (["phone", "laptop", "camera"] as const).some((id) => selectedAddons.includes(id) && (!input.passengerSelections?.[id] || input.passengerSelections[id]?.includes(index))))
+      : addon === "camera" && combinedPassportCamera
+        ? input.ages.filter((_, index) => (["camera", "laptop"] as const).some((id) => !input.passengerSelections?.[id] || input.passengerSelections[id]?.includes(index)))
+      : insurerId === "passportcard" && ["phone", "phone1600"].includes(addon) && selectedAddons.includes("phone1600")
+        ? input.ages.filter((_, index) => {
+            const phoneSelected = !input.passengerSelections?.phone || input.passengerSelections.phone.includes(index);
+            const upgraded = (input.passengerSelections?.phone1600 ?? input.passengerSelections?.phone)?.includes(index) ?? true;
+            return phoneSelected && (addon === "phone1600" ? upgraded : !upgraded);
+          })
+        : coveredAges(input.ages, addon, input.passengerSelections, input.baggagePassengerCount);
     let addonCents = 0;
     for (const age of addonAges) {
       const price = addonPrice(insurerId, addon, age, isUsa, addonDays);
@@ -639,6 +660,7 @@ export function calculateInsurerQuote(
       : ({
           baggage: "כבודה",
           phone: "טלפון נייד",
+          phone1600: "טלפון נייד עד $1,600",
           laptop: "מחשב נייד או טאבלט",
           pregnancy: "הריון",
           extremeSports: "ספורט אתגרי",
@@ -680,9 +702,10 @@ export function calculateInsurerQuote(
     warnings.push("תעריף ארה״ב החל מהיום ה-15 חושב לכל ימי הנסיעה, בהתאם לטבלה.");
   }
   if (underwritingRequired) warnings.push("המחיר משוער בלבד ואחד הנוסעים נדרש לחיתום רפואי.");
-  if (input.removeThirdParty) {
-    priceLines.push({ id: "thirdPartyRemoved", name: "צד ג׳", description: "הכיסוי הוסר; בחלק מהחברות הוא ניתן ללא תוספת מחיר.", amount: 0 });
-  } else if (insurerId === "harel") {
+  if (anyThirdPartyRemoved) {
+    priceLines.push({ id: "thirdPartyRemoved", name: "צד ג׳", description: allThirdPartyRemoved ? "הכיסוי הוסר; בחלק מהחברות הוא ניתן ללא תוספת מחיר." : "הכיסוי הוסר עבור חלק מהנוסעים; בחלק מהחברות הוא ניתן ללא תוספת מחיר.", amount: 0 });
+  }
+  if (!allThirdPartyRemoved && insurerId === "harel") {
     priceLines.push({ id: "thirdParty", name: "חבות כלפי צד ג׳", description: "כלול ללא תוספת תשלום", amount: 0, includedInBase: true });
   }
   const totalCents = baseCents + rescueCents + addOnsCents;

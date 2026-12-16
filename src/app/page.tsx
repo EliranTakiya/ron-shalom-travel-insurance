@@ -151,6 +151,7 @@ export default function Home() {
         STORAGE_KEY,
         JSON.stringify(data)
       );
+      window.dispatchEvent(new Event("trip-data-updated"));
     } catch (error) {
       console.error("Failed to save trip data:", error);
     }
@@ -202,6 +203,7 @@ export default function Home() {
     if (!confirmed) return;
 
     sessionStorage.removeItem(STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent("club-selection-updated", { detail: false }));
 
     setDestination("");
     setDeparture("");
@@ -273,7 +275,7 @@ export default function Home() {
 
   const totalPassengers = adults + children + babies;
   const clubPassengerSelections: PassengerSelections = totalPassengers === 1
-    ? Object.fromEntries(passengerAddonIds.filter((id) => addons.includes(id)).map((id) => [id, [0]]))
+    ? { ...passengerSelections, ...Object.fromEntries(passengerAddonIds.filter((id) => addons.includes(id)).map((id) => [id, [0]])) }
     : passengerSelections;
   const clubComparisonReady =
     destination !== "" &&
@@ -326,6 +328,9 @@ export default function Home() {
     });
     for (const id of passengerAddonIds)
       params.set(`${id}PassengerIndexes`, (clubPassengerSelections[id] ?? []).join(","));
+    for (const id of ["removeRescue", "removeThirdParty"] as const)
+      if (clubPassengerSelections[id] !== undefined)
+        params.set(`${id}PassengerIndexes`, clubPassengerSelections[id].join(","));
     return params.toString();
   };
 

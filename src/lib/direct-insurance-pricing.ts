@@ -1,5 +1,6 @@
 import tariff from "@/data/direct-insurance-prices.json";
 import type { InsurerQuote, InsurerQuoteInput } from "@/lib/insurer-pricing";
+import { isCoverageRemoved } from "@/lib/insurer-pricing";
 import { coveredAges } from "@/lib/coverage-selection";
 import { skiCoverageDays } from "@/lib/ski-dates";
 
@@ -126,12 +127,13 @@ export function calculateDirectInsuranceQuote(
     0,
   );
   const rescueRates = tariff.addOns.rescue as RateBand[];
-  const removedRescueCents = input.removeRescue
-    ? input.ages.reduce((sum, age) => {
+  const removedRescue = input.ages.map((_, index) => isCoverageRemoved(input, "removeRescue", index));
+  const removedThirdParty = input.ages.map((_, index) => isCoverageRemoved(input, "removeThirdParty", index));
+  const removedRescueCents = input.ages.reduce((sum, age, index) => {
+        if (!removedRescue[index]) return sum;
         const dailyRate = findRate(age, rescueRates);
         return sum + (dailyRate === undefined ? 0 : cents(dailyRate) * durationDays);
-      }, 0)
-    : 0;
+      }, 0);
   const baseCents = medicalBaseCents - removedRescueCents;
   const priceLines: NonNullable<InsurerQuote["priceLines"]> = [
     {
@@ -139,23 +141,23 @@ export function calculateDirectInsuranceQuote(
       name: "ביטוח בסיס - ביטוח ישיר",
       description: [
         isNorthAmerica ? "תעריף לצפון אמריקה" : "תעריף לשאר היעדים",
-        input.removeRescue ? "איתור וחילוץ הוסר ממחיר הבסיס" : "כולל איתור וחילוץ",
+        removedRescue.every(Boolean) ? "איתור וחילוץ הוסר ממחיר הבסיס" : removedRescue.some(Boolean) ? "איתור וחילוץ הוסר ממחיר הבסיס עבור חלק מהנוסעים" : "כולל איתור וחילוץ",
       ].join("; "),
       amount: baseCents / 100,
     },
     {
       id: "thirdParty",
       name: "חבות כלפי צד שלישי",
-      description: input.removeThirdParty ? "הוסר; אינו משנה את המחיר לפי התעריף" : "כלול ללא תוספת תשלום",
+      description: removedThirdParty.every(Boolean) ? "הוסר; אינו משנה את המחיר לפי התעריף" : removedThirdParty.some(Boolean) ? "כלול עבור חלק מהנוסעים ללא תוספת תשלום" : "כלול ללא תוספת תשלום",
       amount: 0,
-      includedInBase: !input.removeThirdParty,
+      includedInBase: !removedThirdParty.every(Boolean),
     },
     {
       id: "rescue",
       name: "איתור, חיפוש וחילוץ",
-      description: input.removeRescue ? "הוסר ממחיר הבסיס" : "כלול במחיר הבסיס",
+      description: removedRescue.every(Boolean) ? "הוסר ממחיר הבסיס" : removedRescue.some(Boolean) ? "כלול במחיר הבסיס עבור חלק מהנוסעים" : "כלול במחיר הבסיס",
       amount: 0,
-      includedInBase: !input.removeRescue,
+      includedInBase: !removedRescue.every(Boolean),
     },
   ];
 
