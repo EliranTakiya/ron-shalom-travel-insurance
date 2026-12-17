@@ -87,6 +87,7 @@ function CheckoutContent() {
   const selectedAddons = addonsParam
     ? addonsParam.split(",").filter(Boolean)
     : [];
+  const needsSportsAgent = missingCoverages(selectedAddons, companyId).includes("competitiveSports");
 
   // נוסעים שנבחרו לכיסוי כבודה
   const baggagePassengersParam = searchParams.get("baggagePassengers") || "";
@@ -418,7 +419,7 @@ function CheckoutContent() {
 
           {/* Continue */}
           <div className="rounded-2xl bg-white p-6 shadow-md">
-            <button
+            {!needsSportsAgent && <button
               type="button"
               onClick={() => {
                 if (offerUrl) window.location.assign(offerUrl);
@@ -427,13 +428,13 @@ function CheckoutContent() {
               className="w-full rounded-xl bg-green-500 py-4 text-lg font-bold text-white transition hover:bg-green-600 disabled:bg-gray-300"
             >
               {offerUrl ? "מעבר לאתר חברת הביטוח" : "אין קישור זמין לחברת הביטוח"}
-            </button>
+            </button>}
 
-            {!offerUrl && <a href="/#contact" className="mt-4 block w-full rounded-xl bg-blue-700 px-4 py-3 text-center font-bold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500">פנו לנציג להשלמת הרכישה</a>}
+            {(!offerUrl || needsSportsAgent) && <a href="/#contact" className="mt-4 block w-full rounded-xl bg-blue-700 px-4 py-3 text-center font-bold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500">פנו לנציג להשלמת הרכישה</a>}
 
-            <p className="mt-3 text-center text-xs text-gray-500">
+            {offerUrl && !needsSportsAgent && <p className="mt-3 text-center text-xs text-gray-500">
               פרטי הנסיעה והטבות המועדון אינם מועברים לאתר החברה. יש להזין אותם מחדש ולוודא זכאות, כיסויים ומחיר סופי מול החברה לפני רכישה.
-            </p>
+            </p>}
           </div>
         </div>
       </section>

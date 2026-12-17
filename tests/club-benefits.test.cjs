@@ -33,6 +33,7 @@ require.extensions[".ts"] = (module, filename) => {
 const { calculateClubBenefits } = require("../src/lib/club-benefits.ts");
 const { calculateInsurerQuote } = require("../src/lib/insurer-pricing.ts");
 const { calculateMigdalQuote } = require("../src/lib/migdal-pricing.ts");
+const { addonsForInsurer, missingCoverages } = require("../src/lib/coverage-selection.ts");
 const {
   calculateDirectInsuranceQuote,
 } = require("../src/lib/direct-insurance-pricing.ts");
@@ -71,6 +72,20 @@ const consistent = (result) => {
   );
   assert.ok(result.priceLines.every((item) => item.amount >= 0));
 };
+
+test("competitive sports remains a missing coverage for Menora and PassportCard", () => {
+  for (const insurer of ["menora", "passportcard"]) {
+    assert.deepEqual(missingCoverages(["competitiveSports"], insurer), ["competitiveSports"]);
+    assert.deepEqual(addonsForInsurer(["competitiveSports"], insurer), []);
+  }
+  assert.deepEqual(missingCoverages(["competitiveSports"], "harel"), []);
+});
+
+test("PassportCard source note contains only the relevant tariff description", () => {
+  const result = calculateInsurerQuote("passportcard", input({ ages: [26], selectedAddons: [] }));
+  assert.doesNotMatch(result.sourceNote, /שוק הביטוח|הושווה/);
+  assert.match(result.sourceNote, /פספורטכארד/);
+});
 
 test("PassportCard phone upgrade prices only selected passengers at the higher rate", () => {
   const data = input({ ages: [26, 35, 40], selectedAddons: ["phone", "passportcard:phone1600"], passengerSelections: { phone: [0, 1], phone1600: [1] }, baggagePassengerCount: 0 });

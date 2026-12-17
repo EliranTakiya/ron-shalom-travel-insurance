@@ -494,7 +494,7 @@ function ResultsContent() {
               className="relative rounded-2xl bg-white p-6 shadow-md transition hover:-translate-y-1 hover:shadow-xl"
             >
               {company.missingAddons.length > 0 && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm font-bold text-amber-900">ללא כיסוי: {company.missingAddons.map((id) => limitedCoverages[id].name).join(", ")}</p>}
-              {company.id === "passportcard" && company.missingAddons.includes("competitiveSports") && <p className="mb-4 text-sm text-amber-900">הצעה זו אינה כוללת ספורט תחרותי. <a className="font-bold underline" href="/#contact">פנו לנציג לבירור כיסוי</a>.</p>}
+              {company.missingAddons.includes("competitiveSports") && <p className="mb-4 text-sm text-amber-900">הצעה זו אינה כוללת ספורט תחרותי. <a className="font-bold underline" href="/#contact">פנו לנציג לבירור כיסוי</a>.</p>}
               {company.id === "passportcard" && teacherPhoneUpgradeUncertain && <p role="alert" className="mb-4 text-sm text-amber-900">חישוב הטבת מועדון המורים לשדרוג הטלפון עשוי שלא לשקף במדויק את בחירת הנוסעים. יש לוודא את המחיר מול חברת הביטוח.</p>}
               {company.id === "passportcard" && <div className="mb-4 text-sm font-bold"><span className="rounded bg-blue-100 px-2 py-1 text-blue-900">מומלצת</span></div>}
               {!comparisonIncomplete && company.missingAddons.length === 0 && company.price === lowestPrice && (

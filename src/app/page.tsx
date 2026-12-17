@@ -179,8 +179,9 @@ export default function Home() {
   // גלילה אוטומטית לכפתור "המשך לנוסעים"
   // מיד לאחר בחירת תאריך החזרה
   useEffect(() => {
-    if (departure && returnDate) {
+    if (departure && returnDate && !window.location.hash) {
       setTimeout(() => {
+        if (window.location.hash) return;
         const bottom = document.getElementById("trip-details-bottom");
 
         if (!bottom) return;
