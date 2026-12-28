@@ -1,0 +1,331 @@
+.page {
+  --club-ink: #152b3c;
+  --club-blue: #20394d;
+  --club-gold: #dec59a;
+  --club-paper: #f6f5f1;
+  --club-green: #24735b;
+  min-height: 100%;
+  overflow: hidden;
+  background: var(--club-paper);
+  color: var(--club-ink);
+  padding: 30px 20px 56px;
+}
+
+.container {
+  width: min(100%, 1420px);
+  margin-inline: auto;
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgb(222 197 154 / 28%);
+  border-radius: 26px;
+  padding: 40px 24px 36px;
+  background: linear-gradient(132deg, var(--club-ink), var(--club-blue));
+  box-shadow: 0 18px 45px rgb(21 43 60 / 13%);
+  text-align: center;
+  color: #fff;
+  animation: rise-in 550ms ease both;
+}
+
+.hero::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image:
+    linear-gradient(90deg, transparent 95%, rgb(222 197 154 / 9%) 96%),
+    linear-gradient(0deg, transparent 95%, rgb(222 197 154 / 9%) 96%);
+  background-size: 38px 38px;
+  content: "";
+  mask-image: radial-gradient(ellipse at center, #000 0, transparent 78%);
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.plane {
+  width: 28px;
+  height: 28px;
+  margin: 17px auto 10px;
+  color: var(--club-gold);
+}
+
+.tagline {
+  margin: 0;
+  color: var(--club-gold);
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 8px 0 0;
+  color: rgb(255 255 255 / 79%);
+  font-size: 0.96rem;
+}
+
+.searchArea {
+  width: min(100%, 640px);
+  margin: 24px auto 22px;
+}
+
+.searchBox {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgb(21 43 60 / 13%);
+  border-radius: 14px;
+  padding: 0 17px;
+  background: #fff;
+  box-shadow: 0 7px 22px rgb(21 43 60 / 5%);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.searchBox:focus-within {
+  border-color: var(--club-gold);
+  box-shadow: 0 0 0 3px rgb(222 197 154 / 30%);
+}
+
+.searchIcon {
+  flex: 0 0 auto;
+  color: #647584;
+}
+
+.searchBox input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--club-ink);
+  font: inherit;
+  font-size: 0.98rem;
+}
+
+.searchBox input::placeholder {
+  color: #75818b;
+  opacity: 1;
+}
+
+.searchBox input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.resultCount {
+  margin: 9px 3px 0;
+  color: #667580;
+  font-size: 0.82rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+  direction: rtl;
+}
+
+.clubCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgb(21 43 60 / 10%);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(21 43 60 / 5%);
+  animation: rise-in 450ms ease both;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.clubCard:hover {
+  transform: translateY(-3px);
+  border-color: rgb(222 197 154 / 80%);
+  box-shadow: 0 13px 28px rgb(21 43 60 / 11%);
+}
+
+.clubCard:nth-child(3n + 2) {
+  animation-delay: 45ms;
+}
+
+.clubCard:nth-child(3n) {
+  animation-delay: 90ms;
+}
+
+.cardHeader {
+  display: flex;
+  min-height: 88px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 12px;
+  background: var(--club-ink);
+  text-align: center;
+  color: #fff;
+}
+
+.cardHeader h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.08rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.goldRule {
+  width: 34px;
+  height: 2px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  background: var(--club-gold);
+}
+
+.cardBody {
+  flex: 1;
+  padding: 15px 16px 17px;
+}
+
+.insurer + .insurer {
+  margin-top: 15px;
+  border-top: 1px solid #e6e9e9;
+  padding-top: 14px;
+}
+
+.insurer h3 {
+  margin: 0;
+  color: var(--club-ink);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.benefitList {
+  display: grid;
+  gap: 8px;
+  margin: 9px 0 0;
+  padding: 0 17px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.savingBenefit::marker {
+  color: var(--club-green);
+}
+
+.savingBenefit {
+  color: var(--club-green);
+  font-weight: 600;
+}
+
+.noteBenefit {
+  color: #596a75;
+}
+
+.noteBenefit::marker {
+  color: var(--club-gold);
+}
+
+.emptyState {
+  border: 1px dashed rgb(21 43 60 / 25%);
+  border-radius: 14px;
+  padding: 36px 20px;
+  color: #586976;
+  text-align: center;
+}
+
+.disclaimer {
+  display: grid;
+  gap: 6px;
+  margin: 24px auto 0;
+  border-top: 1px solid rgb(21 43 60 / 13%);
+  padding: 15px 2px 0;
+  color: #64727c;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.disclaimer p {
+  margin: 0;
+}
+
+@keyframes rise-in {
+  from {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (min-width: 720px) {
+  .page {
+    padding: 38px 28px 64px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 19px;
+  }
+}
+
+@media (min-width: 1120px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .page {
+    padding-inline: 12px;
+  }
+
+  .grid {
+    gap: 10px;
+  }
+
+  .cardHeader {
+    min-height: 82px;
+    padding-inline: 8px;
+  }
+
+  .cardHeader h2 {
+    font-size: 0.98rem;
+  }
+
+  .cardBody {
+    padding: 12px 10px 14px;
+  }
+
+  .hero h1 {
+    font-size: 1.8rem;
+  }
+
+  .benefitList {
+    padding-right: 14px;
+    font-size: 0.81rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .clubCard {
+    animation: none;
+    transition: none;
+  }
+}

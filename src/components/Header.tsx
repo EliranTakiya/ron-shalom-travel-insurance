@@ -68,6 +68,11 @@ export default function Header() {
     router.push("/");
   };
 
+  const goToClubs = () => {
+    setMenuOpen(false);
+    router.push("/clubs");
+  };
+
   const goToSection = (id: string) => {
     setMenuOpen(false);
 
@@ -146,7 +151,7 @@ export default function Header() {
           </button>
 
           {/* Desktop menu */}
-          <nav className="mr-auto hidden shrink-0 items-center gap-5 whitespace-nowrap text-[1.125rem] min-[1366px]:absolute min-[1366px]:left-[calc(50%+19.25rem-25vw)] min-[1366px]:mr-0 min-[1366px]:w-[52rem] min-[1366px]:justify-between min-[1366px]:gap-3 min-[1366px]:-translate-x-1/2 min-[1366px]:flex">
+          <nav className="mr-auto hidden shrink-0 items-center gap-4 whitespace-nowrap text-[1.125rem] min-[1366px]:absolute min-[1366px]:left-[calc(50%+19.25rem-25vw)] min-[1366px]:mr-0 min-[1366px]:w-[56rem] min-[1366px]:justify-between min-[1366px]:gap-2 min-[1366px]:-translate-x-1/2 min-[1366px]:flex">
             <button
               type="button"
               onClick={goHome}
@@ -180,6 +185,16 @@ export default function Header() {
               className="cursor-pointer font-medium text-gray-700 transition hover:text-blue-700"
             >
               שאלות נפוצות
+            </button>
+            <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-slate-300 min-[1366px]:block" />
+
+            <button
+              type="button"
+              onClick={goToClubs}
+              aria-current={pathname === "/clubs" ? "page" : undefined}
+              className="cursor-pointer whitespace-nowrap font-medium text-gray-700 transition hover:text-blue-700"
+            >
+              מועדונים והטבות
             </button>
             <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-slate-300 min-[1366px]:block" />
 
@@ -246,7 +261,7 @@ export default function Header() {
         {/* Mobile menu */}
         <div
           className={`overflow-hidden transition-all duration-500 ease-in-out min-[1366px]:hidden ${menuOpen
-              ? "max-h-[28rem] opacity-100"
+              ? "max-h-[34rem] opacity-100"
               : "max-h-0 opacity-0"
             }`}
         >
@@ -282,6 +297,15 @@ export default function Header() {
               className="w-full cursor-pointer border-b px-6 py-4 text-right font-medium text-gray-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
               שאלות נפוצות
+            </button>
+
+            <button
+              type="button"
+              onClick={goToClubs}
+              aria-current={pathname === "/clubs" ? "page" : undefined}
+              className="w-full cursor-pointer border-b px-6 py-4 text-right font-medium text-gray-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+            >
+              מועדונים והטבות
             </button>
 
             <button
