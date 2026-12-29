@@ -15,8 +15,74 @@ type ClubCardData = {
   insurers: readonly ClubInsurerBenefits[];
 };
 
+const englishSearchAliases: Record<string, readonly string[]> = {
+  insurance: ["ביטוח", "ביטוח נסיעות"],
+  insurer: ["חברת ביטוח", "ביטוח"],
+  travel: ["נסיעות", "נסיעה"],
+  club: ["מועדון", "מועדונים"],
+  benefit: ["הטבה", "הטבות"],
+  benefits: ["הטבה", "הטבות"],
+  coverage: ["כיסוי", "כיסויים"],
+  cover: ["כיסוי", "כיסויים"],
+  baggage: ["כבודה", "מטען"],
+  luggage: ["כבודה", "מטען"],
+  discount: ["הנחה", "הנחות"],
+  savings: ["הנחה", "חיסכון"],
+  medical: ["רפואי", "רפואית", "רפואיות", "רפואיים"],
+  health: ["רפואי", "בריאות"],
+  free: ["חינם", "ללא תשלום", "במתנה"],
+  included: ["כלול", "כלולה", "כלולים", "כלולות"],
+  rescue: ["איתור", "חילוץ"],
+  search: ["איתור", "חיפוש"],
+  cancellation: ["ביטול", "קיצור"],
+  sports: ["ספורט", "ספורט אתגרי", "ספורט חורף"],
+  extreme: ["אתגרי", "ספורט אתגרי"],
+  winter: ["חורף", "ספורט חורף"],
+  phone: ["טלפון", "טלפון נייד"],
+  laptop: ["מחשב", "מחשב נייד"],
+  family: ["משפחה", "בני משפחה"],
+  passenger: ["נוסע", "נוסעים"],
+  passengers: ["נוסעים", "נוסע"],
+  days: ["ימים", "יום"],
+  day: ["יום", "ימים"],
+  elal: ["אל על"],
+  harel: ["הראל"],
+  clal: ["כלל"],
+  phoenix: ["הפניקס"],
+  migdal: ["מגדל"],
+  menora: ["מנורה", "מנורה מבטחים"],
+  passportcard: ["פספורטכארד", "פספורט קארד"],
+};
+
 function normalized(value: string) {
-  return value.trim().toLocaleLowerCase("he").normalize("NFC");
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("he")
+    .replace(/[^\p{L}\p{N}%$]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function matchesSearch(club: ClubCardData, query: string) {
+  const content = normalized(
+    [
+      club.name,
+      ...club.insurers.flatMap((insurer) => [
+        insurer.insurerName,
+        ...insurer.benefits.map((benefit) => benefit.text),
+      ]),
+    ].join(" "),
+  );
+  const words = normalized(query).split(" ").filter(Boolean);
+
+  return words.every((word) => {
+    if (content.includes(word)) return true;
+    const aliases = Object.entries(englishSearchAliases)
+      .filter(([term]) => term.startsWith(word))
+      .flatMap(([, values]) => values);
+    return aliases.some((alias) => content.includes(normalized(alias)));
+  });
 }
 
 function BenefitList({
@@ -46,14 +112,7 @@ export default function ClubsBenefitsView({
   notes: readonly string[];
 }) {
   const [query, setQuery] = useState("");
-  const search = normalized(query);
-  const visibleClubs = clubs.filter(
-    (club) =>
-      normalized(club.name).includes(search) ||
-      club.insurers.some((insurer) =>
-        normalized(insurer.insurerName).includes(search),
-      ),
-  );
+  const visibleClubs = clubs.filter((club) => matchesSearch(club, query));
 
   return (
     <div className={styles.page}>
@@ -111,9 +170,7 @@ export default function ClubsBenefitsView({
             ))}
           </section>
         ) : (
-          <output className={styles.emptyState}>
-            לא נמצאו מועדונים או חברות ביטוח התואמים לחיפוש.
-          </output>
+          <output className={styles.emptyState}>לא נמצאו תוצאות.</output>
         )}
 
         <aside className={styles.disclaimer} aria-label="הערות על ההטבות">

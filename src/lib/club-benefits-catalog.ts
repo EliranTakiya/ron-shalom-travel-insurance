@@ -1,4 +1,5 @@
 import type { ClubId, ClubInsurerId } from "@/lib/club-benefits";
+import { clubDiscountRates } from "@/lib/club-discount-rates";
 
 export type ClubCatalogBenefit = {
   text: string;
@@ -21,19 +22,19 @@ const teachersBenefits: readonly ClubCatalogBenefit[] = [
     saving: true,
   },
   {
-    text: "בנסיעות מעל שמונה ימים: 15% הנחה מיתרת פרמיית הבסיס והכבודה שנבחרה, מהיום התשיעי.",
+    text: `בנסיעות מעל שמונה ימים: ${clubDiscountRates.teachers.dayNine}% הנחה מיתרת פרמיית הבסיס והכבודה שנבחרה, מהיום התשיעי.`,
     saving: true,
   },
   {
-    text: "עד 15% הנחה נוספת על יתרת דמי הביטוח של נוסעים נוספים זכאים: בעל הכרטיס, בגיר נוסף אחד לכל היותר וילדים מתחת לגיל 18.",
+    text: `עד ${clubDiscountRates.teachers.additionalTravelers}% הנחה נוספת על יתרת דמי הביטוח של נוסעים נוספים זכאים: בעל הכרטיס, בגיר נוסף אחד לכל היותר וילדים מתחת לגיל 18.`,
     saving: true,
   },
   {
-    text: "5% הנחה נוספת מיתרת ההצעה ניתנת בחישוב רק לאחר אישור כרטיס המועדון.",
+    text: `${clubDiscountRates.teachers.confirmedClubCard}% הנחה נוספת מיתרת ההצעה ניתנת בחישוב רק לאחר אישור כרטיס המועדון.`,
     saving: true,
   },
   {
-    text: "כיסויים והרחבות נוספות עשויים לקבל 15% הנחה עבור ימים זכאים מהיום התשיעי; הדבר תלוי בסוג ההרחבה וביכולת לחשב את חלקה היומי.",
+    text: `כיסויים והרחבות נוספות עשויים לקבל ${clubDiscountRates.teachers.dayNine}% הנחה עבור ימים זכאים מהיום התשיעי; הדבר תלוי בסוג ההרחבה וביכולת לחשב את חלקה היומי.`,
     saving: true,
   },
 ];
@@ -71,24 +72,6 @@ const teachersAddonScopes: Record<ClubInsurerId, string> = {
 
 const teachersInsurers: readonly ClubInsurerBenefits[] = [
   { insurerId: "harel", insurerName: "הראל", benefits: teachersBenefits },
-  {
-    insurerId: "menora",
-    insurerName: "מנורה מבטחים",
-    benefits: teachersBenefits,
-  },
-  { insurerId: "clal", insurerName: "כלל", benefits: teachersBenefits },
-  { insurerId: "phoenix", insurerName: "הפניקס", benefits: teachersBenefits },
-  {
-    insurerId: "passportcard",
-    insurerName: "פספורטכארד",
-    benefits: teachersBenefits,
-  },
-  {
-    insurerId: "direct",
-    insurerName: "ביטוח ישיר",
-    benefits: teachersBenefits,
-  },
-  { insurerId: "migdal", insurerName: "מגדל", benefits: teachersBenefits },
 ];
 
 export const clubBenefitsCatalog: Record<
@@ -100,9 +83,12 @@ export const clubBenefitsCatalog: Record<
       insurerId: "passportcard",
       insurerName: "פספורטכארד",
       benefits: [
-        { text: "15% הנחה מיתרת ההרחבות בתשלום שנבחרו.", saving: true },
         {
-          text: "ביטול עקב פעילות מבצעית עשוי להינתן כהטבה; תקופת הכיסוי והזכאות דורשות אישור חברת הביטוח.",
+          text: `${clubDiscountRates.hever.passportcardAddons}% הנחה מיתרת ההרחבות בתשלום שנבחרו.`,
+          saving: true,
+        },
+        {
+          text: "כיסוי ביטול עקב פעילות מבצעית ניתן ללא תשלום.",
           saving: false,
         },
       ],
@@ -116,7 +102,7 @@ export const clubBenefitsCatalog: Record<
           saving: true,
         },
         {
-          text: "כבודה לכל הנוסעים וביטול וקיצור נסיעה מסיבות רפואיות מוצגים כהטבות מועדון משוערות; יש לאמת את הכיסוי והתנאים מול החברה.",
+          text: "כיסוי כבודה לכל הנוסעים וביטול וקיצור נסיעה מסיבות רפואיות ניתנים ללא תשלום.",
           saving: false,
         },
       ],
@@ -126,23 +112,39 @@ export const clubBenefitsCatalog: Record<
     {
       insurerId: "clal",
       insurerName: "כלל",
-      benefits: [{ text: "25% הנחה מסך הפרמיות בתשלום בהצעה.", saving: true }],
+      benefits: [
+        {
+          text: `${clubDiscountRates.hot.clalTotal}% הנחה מסך הפרמיות בתשלום בהצעה.`,
+          saving: true,
+        },
+      ],
     },
     {
       insurerId: "menora",
       insurerName: "מנורה מבטחים",
-      benefits: [{ text: "22% הנחה מסך הפרמיות בתשלום בהצעה.", saving: true }],
+      benefits: [
+        {
+          text: `${clubDiscountRates.hot.menoraTotal}% הנחה מסך הפרמיות בתשלום בהצעה.`,
+          saving: true,
+        },
+      ],
     },
     {
       insurerId: "harel",
       insurerName: "הראל",
       benefits: [
         {
-          text: "איתור וחילוץ עשויים להינתן ללא עלות, בהתאם לכיסוי שנבחר ולאפשרות לחשב את הפרמיה.",
+          text: "כיסוי איתור וחילוץ ניתן ללא תשלום.",
           saving: true,
         },
-        { text: "15% הנחה מסך הפרמיות בתשלום לאחר הטבת החילוץ.", saving: true },
-        { text: "50% הנחה מיתרת פרמיית ספורט אתגרי שנבחרה.", saving: true },
+        {
+          text: `${clubDiscountRates.hot.harelTotal}% הנחה מסך הפרמיות בתשלום לאחר הטבת החילוץ.`,
+          saving: true,
+        },
+        {
+          text: `${clubDiscountRates.hot.harelExtremeSports}% הנחה מיתרת פרמיית ספורט אתגרי שנבחרה.`,
+          saving: true,
+        },
       ],
     },
     {
@@ -151,7 +153,7 @@ export const clubBenefitsCatalog: Record<
       benefits: [
         { text: "פרמיית כבודה שנבחרה אינה מחויבת בחישוב.", saving: true },
         {
-          text: "כבודה לכל הנוסעים מוצגת כהטבת מועדון משוערת, בכפוף לתנאי הפוליסה ולאישור החברה.",
+          text: "כיסוי כבודה לכל הנוסעים ניתן ללא תשלום.",
           saving: false,
         },
       ],
@@ -161,15 +163,15 @@ export const clubBenefitsCatalog: Record<
       insurerName: "מגדל",
       benefits: [
         {
-          text: "פרמיית כבודה שנבחרה אינה מחויבת בחישוב; הכיסוי עצמו כפוף לאישור החברה.",
+          text: "כיסוי כבודה לכל הנוסעים ניתן ללא תשלום.",
           saving: true,
         },
         {
-          text: "איתור וחילוץ עשויים להינתן ללא עלות, בהתאם לכיסוי שנבחר ולאפשרות לחשב את הפרמיה.",
+          text: "כיסוי איתור וחילוץ ניתן ללא תשלום.",
           saving: true,
         },
         {
-          text: "בנסיעות מעל 14 ימים: 19% הנחה מיתרת פרמיית הבסיס.",
+          text: `בנסיעות מעל 14 ימים: ${clubDiscountRates.hot.migdalBaseOverFourteenDays}% הנחה מיתרת פרמיית הבסיס.`,
           saving: true,
         },
       ],
@@ -181,16 +183,24 @@ export const clubBenefitsCatalog: Record<
       insurerName: "הראל",
       benefits: [
         {
-          text: "איתור וחילוץ עשויים להינתן ללא עלות, בהתאם לכיסוי שנבחר ולאפשרות לחשב את הפרמיה.",
+          text: "כיסוי איתור וחילוץ ניתן ללא תשלום.",
           saving: true,
         },
-        { text: "20% הנחה מסך הפרמיות בתשלום לאחר הטבת החילוץ.", saving: true },
+        {
+          text: `${clubDiscountRates.doctors.total}% הנחה מסך הפרמיות בתשלום לאחר הטבת החילוץ.`,
+          saving: true,
+        },
       ],
     },
     {
       insurerId: "clal",
       insurerName: "כלל",
-      benefits: [{ text: "20% הנחה מסך הפרמיות בתשלום בהצעה.", saving: true }],
+      benefits: [
+        {
+          text: `${clubDiscountRates.doctors.total}% הנחה מסך הפרמיות בתשלום בהצעה.`,
+          saving: true,
+        },
+      ],
     },
   ],
   adif: [
@@ -199,7 +209,7 @@ export const clubBenefitsCatalog: Record<
       insurerName: "מגדל",
       benefits: [
         {
-          text: "20% הנחה מסך הפרמיות בתשלום, למעט הרחבת ביטול וקיצור נסיעה.",
+          text: `${clubDiscountRates.adif.migdalTotal}% הנחה מסך הפרמיות בתשלום, למעט הרחבת ביטול וקיצור נסיעה.`,
           saving: true,
         },
       ],
@@ -219,7 +229,7 @@ export const clubBenefitsCatalog: Record<
       insurerName: "מנורה מבטחים",
       benefits: [
         {
-          text: "15% הנחה מפרמיית הבסיס של נוסעים מגיל 18 ומעלה.",
+          text: `${clubDiscountRates.mami.adultBase}% הנחה מפרמיית הבסיס של נוסעים מגיל 18 ומעלה.`,
           saving: true,
         },
       ],
@@ -231,11 +241,11 @@ export const clubBenefitsCatalog: Record<
       insurerName: "מגדל",
       benefits: [
         {
-          text: "לרוכשי כבודה: הטבות משוערות לטלפון נייד, למחשב נייד ולספורט אתגרי; יש לאמת זכאות ותנאים מול החברה.",
+          text: "רוכשי כבודה מקבלים כיסוי לטלפון נייד, למחשב נייד ולספורט אתגרי ללא תשלום.",
           saving: false,
         },
         {
-          text: "אם נבחרו הרחבות טלפון, מחשב או ספורט אתגרי, הפרמיה המתאימה עשויה להתבטל עבור רוכשי הכבודה הזכאים, בכפוף ליכולת החישוב ולאימות.",
+          text: "אם נבחרו הרחבות טלפון, מחשב או ספורט אתגרי, הפרמיות המתאימות אינן מחויבות לרוכשי הכבודה.",
           saving: true,
         },
         {
@@ -254,7 +264,10 @@ export const clubBenefitsCatalog: Record<
           text: "חמישה ימי ביטוח בסיסיים ללא תשלום לאחר אישור כרטיס כאל.",
           saving: true,
         },
-        { text: "50% הנחה על פרמיית ספורט אתגרי שנבחרה.", saving: true },
+        {
+          text: `${clubDiscountRates.hitechzone.extremeSports}% הנחה על פרמיית ספורט אתגרי שנבחרה.`,
+          saving: true,
+        },
         {
           text: "איתור וחילוץ או צד ג׳ עשויים להיכלל ללא עלות בהתאם לכיסוי שנבחר וליכולת לחשב את הפרמיה; הסרת כיסוי אינה מוסיפה אותו מחדש.",
           saving: false,
@@ -268,11 +281,11 @@ export const clubBenefitsCatalog: Record<
       insurerName: "הראל",
       benefits: [
         {
-          text: "חמשת ימי הבסיס הראשונים ללא תשלום ועד 10% הנחה על ימי הבסיס 6–10, עבור הבגיר הראשון והילד הראשון בלבד.",
+          text: `חמשת ימי הבסיס הראשונים ללא תשלום ועד ${clubDiscountRates.dinersCal.daySixToTen}% הנחה על ימי הבסיס 6–10, עבור הבגיר הראשון והילד הראשון בלבד.`,
           saving: true,
         },
         {
-          text: "כבודה שנבחרה עבור הנוסעים הזכאים: חמשת הימים הראשונים ללא תשלום ועד 10% הנחה על ימים 6–10.",
+          text: `כבודה שנבחרה עבור הנוסעים הזכאים: חמשת הימים הראשונים ללא תשלום ועד ${clubDiscountRates.dinersCal.daySixToTen}% הנחה על ימים 6–10.`,
           saving: true,
         },
         {
@@ -289,7 +302,7 @@ export const clubBenefitsCatalog: Record<
       benefits: [
         { text: "10 דולר הנחה, עד גובה מחיר ההצעה.", saving: true },
         {
-          text: "הזכאות מחייבת אישור ונקשרת לרכישת כרטיס טיסה מאל על; האתר אינו מאמת את רכישת הכרטיס עצמה.",
+          text: "ההטבה מותנית ברכישת כרטיס טיסה מאל על.",
           saving: false,
         },
       ],
@@ -299,18 +312,29 @@ export const clubBenefitsCatalog: Record<
     {
       insurerId: "menora",
       insurerName: "מנורה מבטחים",
-      benefits: [{ text: "22% הנחה מסך הפרמיות בתשלום בהצעה.", saving: true }],
+      benefits: [
+        {
+          text: `${clubDiscountRates.ashmoret.menoraTotal}% הנחה מסך הפרמיות בתשלום בהצעה.`,
+          saving: true,
+        },
+      ],
     },
     {
       insurerId: "harel",
       insurerName: "הראל",
       benefits: [
         {
-          text: "איתור וחילוץ עשויים להינתן ללא עלות, בהתאם לכיסוי שנבחר ולאפשרות לחשב את הפרמיה.",
+          text: "כיסוי איתור וחילוץ ניתן ללא תשלום.",
           saving: true,
         },
-        { text: "15% הנחה מסך הפרמיות בתשלום לאחר הטבת החילוץ.", saving: true },
-        { text: "50% הנחה מיתרת פרמיית ספורט אתגרי שנבחרה.", saving: true },
+        {
+          text: `${clubDiscountRates.ashmoret.harelTotal}% הנחה מסך הפרמיות בתשלום לאחר הטבת החילוץ.`,
+          saving: true,
+        },
+        {
+          text: `${clubDiscountRates.ashmoret.harelExtremeSports}% הנחה מיתרת פרמיית ספורט אתגרי שנבחרה.`,
+          saving: true,
+        },
       ],
     },
   ],
@@ -328,7 +352,55 @@ export const clubBenefitsCatalog: Record<
           saving: true,
         },
         {
-          text: "התעריף כולל רכיב איתור וחילוץ בהתאם לגיל ולתנאי התמחור; הזכאות והכיסוי כפופים לאימות מול מגדל.",
+          text: "תעריף החברים כולל רכיב איתור וחילוץ בהתאם לגיל ולתנאי התמחור.",
+          saving: false,
+        },
+      ],
+    },
+  ],
+  behatzda: [
+    {
+      insurerId: "clal",
+      insurerName: "כלל",
+      benefits: [
+        {
+          text: `${clubDiscountRates.behatzda.clalTotal}% הנחה מפרמיות הביטוח, ובנוסף פרמיית הרחבת ספורט אתגרי שנבחרה אינה מחויבת בחישוב.`,
+          saving: true,
+        },
+        {
+          text: "כיסוי ספורט אתגרי לכל הנוסעים ניתן ללא תשלום.",
+          saving: false,
+        },
+      ],
+    },
+    {
+      insurerId: "phoenix",
+      insurerName: "הפניקס",
+      benefits: [
+        {
+          text: `${clubDiscountRates.behatzda.phoenixTotal}% הנחה מפרמיות הביטוח, ובנוסף פרמיית כבודה שנבחרה אינה מחויבת בחישוב.`,
+          saving: true,
+        },
+        {
+          text: "כיסוי כבודה לכל הנוסעים ניתן ללא תשלום.",
+          saving: false,
+        },
+      ],
+    },
+    {
+      insurerId: "harel",
+      insurerName: "הראל",
+      benefits: [
+        {
+          text: `${clubDiscountRates.behatzda.harelTotal}% הנחה מפרמיות הביטוח לאחר הטבת איתור וחילוץ.`,
+          saving: true,
+        },
+        {
+          text: `${clubDiscountRates.behatzda.harelExtremeSports}% הנחה מיתרת פרמיית הרחבת ספורט אתגרי שנבחרה.`,
+          saving: true,
+        },
+        {
+          text: "איתור וחילוץ ניתנים ללא תשלום.",
           saving: false,
         },
       ],
@@ -337,6 +409,6 @@ export const clubBenefitsCatalog: Record<
 };
 
 export const clubBenefitNotes = [
-  "הפירוט מציג את כללי ההטבות שמודל ההשוואה מכיר. הוא אינו אישור לכיסוי או לזכאות מצד חברת הביטוח.",
-  "הנחה מחושבת רק כאשר הכיסוי נבחר וניתן לחשב את הפרמיה המתאימה; כיסוי שמוצג כהטבה משוערת אינו מתווסף אוטומטית לפוליסה.",
+  "ההטבות המוצגות בכרטיסים חלות על המועדונים, חברות הביטוח והכיסויים המפורטים בהם.",
+  "הנחות על הרחבות מחושבות לפי בחירת ההרחבה והנוסעים שהוגדרו בהצעת הביטוח.",
 ] as const;

@@ -313,7 +313,7 @@ function ResultsContent() {
           <p className="mt-2 text-blue-100">
             מצאנו אפשרויות שמתאימות לנתוני הנסיעה שלך
           </p>
-          {choices.length > 0 && <p className="mt-2 text-sm">מועדונים שנבחרו: {choices.map(({ club }) => clubs.find((item) => item.id === club)?.name).join(", ")}. הזכאות והמחיר כפופים לאימות מול חברת הביטוח.</p>}
+          {choices.length > 0 && <p className="mt-2 text-sm">מועדונים שנבחרו: {choices.map(({ club }) => clubs.find((item) => item.id === club)?.name).join(", ")}.</p>}
         </div>
       </section>
 

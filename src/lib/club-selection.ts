@@ -12,7 +12,7 @@ export const clubs: { id: ClubId; name: string }[] = [
   { id: "hot", name: "הוט" },
   { id: "doctors", name: "יחד מועדון צרכנות לרופאים בע״מ" },
   { id: "adif", name: "עדיף" },
-  { id: "teachers", name: "מועדון המורים" },
+  { id: "teachers", name: "ארגון המורים" },
   { id: "mami", name: "מאמי" },
   { id: "uniq", name: "uniq" },
   { id: "hitechzone", name: "הייטקזון" },
@@ -20,6 +20,7 @@ export const clubs: { id: ClubId; name: string }[] = [
   { id: "elal", name: "אל על" },
   { id: "ashmoret", name: "אשמורת" },
   { id: "maccabi", name: "מכבי" },
+  { id: "behatzda", name: "בהצדעה" },
 ];
 
 export type ClubChoice = { club: ClubId; flags: ClubBenefitFlags };

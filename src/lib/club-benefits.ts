@@ -1,9 +1,10 @@
+import { clubDiscountRates } from "@/lib/club-discount-rates";
 import { calculateDirectInsuranceQuote } from "@/lib/direct-insurance-pricing";
 import {
   calculateInsurerQuote,
-  isCoverageRemoved,
   type InsurerId,
   type InsurerQuoteInput,
+  isCoverageRemoved,
 } from "@/lib/insurer-pricing";
 import { calculateMigdalQuote, type MigdalQuote } from "@/lib/migdal-pricing";
 
@@ -19,7 +20,8 @@ export type ClubId =
   | "diners_cal"
   | "elal"
   | "ashmoret"
-  | "maccabi";
+  | "maccabi"
+  | "behatzda";
 export type ClubInsurerId = InsurerId | "migdal";
 export type ClubBenefitFlags = {
   calConfirmed?: boolean;
@@ -48,6 +50,8 @@ export type ClubQuote = MigdalQuote & { insurerId?: InsurerId };
 
 const cents = (amount: number) => Math.round(amount * 100);
 const dollars = (amount: number) => amount / 100;
+const supportsTeachersBenefits = (insurerId: ClubInsurerId) =>
+  insurerId === "harel";
 
 function quoteFor(
   insurerId: ClubInsurerId,
@@ -138,7 +142,10 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
     );
   if (clubId === "maccabi") {
     if (insurerId !== "migdal") {
-      note("not_applicable", "Maccabi member rates are specified only for Migdal.");
+      note(
+        "not_applicable",
+        "Maccabi member rates are specified only for Migdal.",
+      );
       return result;
     }
     if (
@@ -155,10 +162,16 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
     }
     const memberQuote = calculateMigdalQuote(input, { memberClub: "maccabi" });
     if (memberQuote.error || memberQuote.price === null) {
-      note("unimplemented", "Maccabi Migdal rates could not be calculated for this trip.");
+      note(
+        "unimplemented",
+        "Maccabi Migdal rates could not be calculated for this trip.",
+      );
       return { ...original, ...memberQuote, benefits };
     }
-    const savings = Math.max(0, cents(original.price) - cents(memberQuote.price));
+    const savings = Math.max(
+      0,
+      cents(original.price) - cents(memberQuote.price),
+    );
     benefits.savings = dollars(savings);
     note(
       "applied",
@@ -263,7 +276,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
     lines.push({
       id: `club-gift-${id}`,
       name,
-      description: "הטבת מועדון משוערת; כפופה לתנאי חברת הביטוח",
+      description: "כיסוי מועדון ללא תשלום",
       amount: 0,
     });
   };
@@ -274,17 +287,27 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
   };
   const allPassengerIndexes = input.ages.map((_, index) => index);
   const removalIndexes = (coverage: "removeRescue" | "removeThirdParty") =>
-    allPassengerIndexes.filter((index) => isCoverageRemoved(input, coverage, index));
+    allPassengerIndexes.filter((index) =>
+      isCoverageRemoved(input, coverage, index),
+    );
   const selectionsFor = (passengerIndexes: number[]) => ({
-    ...Object.fromEntries(Object.entries(input.passengerSelections ?? {}).map(([addon, selected]) => [
-      addon,
-      passengerIndexes.flatMap((originalIndex, index) => selected.includes(originalIndex) ? [index] : []),
-    ])),
+    ...Object.fromEntries(
+      Object.entries(input.passengerSelections ?? {}).map(
+        ([addon, selected]) => [
+          addon,
+          passengerIndexes.flatMap((originalIndex, index) =>
+            selected.includes(originalIndex) ? [index] : [],
+          ),
+        ],
+      ),
+    ),
     removeRescue: passengerIndexes.flatMap((originalIndex, index) =>
       isCoverageRemoved(input, "removeRescue", originalIndex) ? [index] : [],
     ),
     removeThirdParty: passengerIndexes.flatMap((originalIndex, index) =>
-      isCoverageRemoved(input, "removeThirdParty", originalIndex) ? [index] : [],
+      isCoverageRemoved(input, "removeThirdParty", originalIndex)
+        ? [index]
+        : [],
     ),
   });
   const freeRescue = () => {
@@ -302,7 +325,14 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       );
       return false;
     }
-    const without = quoteFor(insurerId, { ...input, removeRescue: true, passengerSelections: { ...input.passengerSelections, removeRescue: allPassengerIndexes } });
+    const without = quoteFor(insurerId, {
+      ...input,
+      removeRescue: true,
+      passengerSelections: {
+        ...input.passengerSelections,
+        removeRescue: allPassengerIndexes,
+      },
+    });
     if (
       without.price === null ||
       without.basePremium === undefined ||
@@ -322,8 +352,14 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
         saving,
         "Selected rescue coverage: free premium.",
       );
-    else if (insurerId === "migdal" && without.basePremium === original.basePremium)
-      note("applied", "Migdal rescue is already included at no additional cost.");
+    else if (
+      insurerId === "migdal" &&
+      without.basePremium === original.basePremium
+    )
+      note(
+        "applied",
+        "Migdal rescue is already included at no additional cost.",
+      );
     else
       note(
         "conditional",
@@ -340,11 +376,21 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       return;
     }
     if (insurerId === "harel") {
-      note("applied", "Harel third-party coverage is included at no additional cost.");
+      note(
+        "applied",
+        "Harel third-party coverage is included at no additional cost.",
+      );
       return;
     }
     if (insurerId === "migdal") {
-      const without = quoteFor(insurerId, { ...input, removeThirdParty: true, passengerSelections: { ...input.passengerSelections, removeThirdParty: allPassengerIndexes } });
+      const without = quoteFor(insurerId, {
+        ...input,
+        removeThirdParty: true,
+        passengerSelections: {
+          ...input.passengerSelections,
+          removeThirdParty: allPassengerIndexes,
+        },
+      });
       if (
         !without.error &&
         without.basePremium !== undefined &&
@@ -369,12 +415,26 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
   };
   const restoreRescue = () => {
     const removed = removalIndexes("removeRescue");
-    if (removed.length) gift("rescue", removed.length === input.ages.length ? "איתור וחילוץ במתנה לכל הנוסעים" : "איתור וחילוץ במתנה", removed);
+    if (removed.length)
+      gift(
+        "rescue",
+        removed.length === input.ages.length
+          ? "איתור וחילוץ במתנה לכל הנוסעים"
+          : "איתור וחילוץ במתנה",
+        removed,
+      );
     return removed.length < input.ages.length ? freeRescue() : false;
   };
   const restoreThirdParty = () => {
     const removed = removalIndexes("removeThirdParty");
-    if (removed.length) gift("third-party", removed.length === input.ages.length ? "כיסוי צד ג׳ במתנה לכל הנוסעים" : "כיסוי צד ג׳ במתנה", removed);
+    if (removed.length)
+      gift(
+        "third-party",
+        removed.length === input.ages.length
+          ? "כיסוי צד ג׳ במתנה לכל הנוסעים"
+          : "כיסוי צד ג׳ במתנה",
+        removed,
+      );
     if (removed.length < input.ages.length) freeThirdParty();
   };
   const dayBenefits = (
@@ -402,7 +462,9 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       const quote = quoteFor("harel", {
         ...input,
         removeRescue: removeRescue || input.removeRescue,
-        passengerSelections: removeRescue ? { ...input.passengerSelections, removeRescue: allPassengerIndexes } : input.passengerSelections,
+        passengerSelections: removeRescue
+          ? { ...input.passengerSelections, removeRescue: allPassengerIndexes }
+          : input.passengerSelections,
         returnDate: date.toISOString().slice(0, 10),
         selectedAddons: [],
       });
@@ -429,8 +491,11 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
     if (through > first)
       apply(
         indexes(["base"]),
-        Math.round((throughBase - freeBase) * 0.1),
-        `${label}: 10% off base days ${first + 1}-${through}.`,
+        Math.round(
+          ((throughBase - freeBase) * clubDiscountRates.dinersCal.daySixToTen) /
+            100,
+        ),
+        `${label}: ${clubDiscountRates.dinersCal.daySixToTen}% off base days ${first + 1}-${through}.`,
       );
     const baggage = lines.find(
       (line) => line.id === "baggage" && !line.includedInBase,
@@ -445,44 +510,89 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       if (through > first)
         apply(
           indexes(["baggage"]),
-          Math.round((full * (through - first) * 0.1) / duration),
-          `${label}: 10% off selected baggage days ${first + 1}-${through}.`,
+          Math.round(
+            (full *
+              (through - first) *
+              clubDiscountRates.dinersCal.daySixToTen) /
+              100 /
+              duration,
+          ),
+          `${label}: ${clubDiscountRates.dinersCal.daySixToTen}% off selected baggage days ${first + 1}-${through}.`,
         );
     }
     return true;
   };
 
+  if (clubId === "teachers" && !supportsTeachersBenefits(insurerId))
+    return original;
+
   switch (clubId) {
     case "hever":
       if (insurerId === "passportcard") {
-        gift("operational-cancellation", "ביטול עקב פעילות מבצעית במתנה", undefined, null, null);
-        free(["operationalCancellation"], "Selected operational cancellation premium is free.");
-        note("conditional", "Cancellation gift coverage dates and expiry require confirmation with the insurer.");
-        percent(addonIndexes(), 15, "15% off remaining paid add-ons.");
+        gift(
+          "operational-cancellation",
+          "ביטול עקב פעילות מבצעית במתנה",
+          undefined,
+          null,
+          null,
+        );
+        free(
+          ["operationalCancellation"],
+          "Selected operational cancellation premium is free.",
+        );
+        note(
+          "conditional",
+          "Cancellation gift coverage dates and expiry require confirmation with the insurer.",
+        );
+        percent(
+          addonIndexes(),
+          clubDiscountRates.hever.passportcardAddons,
+          `${clubDiscountRates.hever.passportcardAddons}% off remaining paid add-ons.`,
+        );
       } else if (insurerId === "phoenix") {
-        free(["baggage", "cancellation"], "Selected Phoenix cancellation and baggage premiums are free.");
+        free(
+          ["baggage", "cancellation"],
+          "Selected Phoenix cancellation and baggage premiums are free.",
+        );
         gift("baggage", "כיסוי כבודה במתנה לכל הנוסעים");
-        gift("medical-cancellation", "ביטול וקיצור נסיעה מסיבות רפואיות במתנה", undefined, null, null);
+        gift(
+          "medical-cancellation",
+          "ביטול וקיצור נסיעה מסיבות רפואיות במתנה",
+          undefined,
+          null,
+          null,
+        );
       } else {
-        note("not_applicable", "Hever benefits are specified only for PassportCard and Phoenix.");
+        note(
+          "not_applicable",
+          "Hever benefits are specified only for PassportCard and Phoenix.",
+        );
       }
       break;
     case "hot":
       if (insurerId === "clal")
-        percent(paidIndexes(), 25, "25% off the total.");
+        percent(
+          paidIndexes(),
+          clubDiscountRates.hot.clalTotal,
+          `${clubDiscountRates.hot.clalTotal}% off the total.`,
+        );
       else if (insurerId === "menora")
-        percent(paidIndexes(), 22, "22% off the total.");
+        percent(
+          paidIndexes(),
+          clubDiscountRates.hot.menoraTotal,
+          `${clubDiscountRates.hot.menoraTotal}% off the total.`,
+        );
       else if (insurerId === "harel") {
         restoreRescue();
         percent(
           paidIndexes(),
-          15,
-          "15% off the total after the rescue benefit.",
+          clubDiscountRates.hot.harelTotal,
+          `${clubDiscountRates.hot.harelTotal}% off the total after the rescue benefit.`,
         );
         percent(
           indexes(["extremeSports"]),
-          50,
-          "50% off the remaining extreme sports premium.",
+          clubDiscountRates.hot.harelExtremeSports,
+          `${clubDiscountRates.hot.harelExtremeSports}% off the remaining extreme sports premium.`,
         );
       } else if (insurerId === "phoenix") {
         free(["baggage"], "Selected baggage premium is free.");
@@ -494,29 +604,36 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
         if (duration > 14)
           percent(
             indexes(["base"]),
-            19,
-            "19% off the remaining base premium for trips over 14 days.",
+            clubDiscountRates.hot.migdalBaseOverFourteenDays,
+            `${clubDiscountRates.hot.migdalBaseOverFourteenDays}% off the remaining base premium for trips over 14 days.`,
           );
       } else
         note("not_applicable", "No HOT benefit is specified for this insurer.");
       break;
     case "ashmoret":
       if (insurerId === "menora")
-        percent(paidIndexes(), 22, "22% off the total.");
+        percent(
+          paidIndexes(),
+          clubDiscountRates.ashmoret.menoraTotal,
+          `${clubDiscountRates.ashmoret.menoraTotal}% off the total.`,
+        );
       else if (insurerId === "harel") {
         restoreRescue();
         percent(
           paidIndexes(),
-          15,
-          "15% off the total after the rescue benefit.",
+          clubDiscountRates.ashmoret.harelTotal,
+          `${clubDiscountRates.ashmoret.harelTotal}% off the total after the rescue benefit.`,
         );
         percent(
           indexes(["extremeSports"]),
-          50,
-          "50% off the remaining extreme sports premium.",
+          clubDiscountRates.ashmoret.harelExtremeSports,
+          `${clubDiscountRates.ashmoret.harelExtremeSports}% off the remaining extreme sports premium.`,
         );
       } else
-        note("not_applicable", "Ashmoret benefits are specified only for Menora and Harel.");
+        note(
+          "not_applicable",
+          "Ashmoret benefits are specified only for Menora and Harel.",
+        );
       break;
     case "doctors":
       if (insurerId === "harel") {
@@ -525,8 +642,8 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       if (insurerId === "harel" || insurerId === "clal")
         percent(
           paidIndexes(),
-          20,
-          "20% off the total after any rescue benefit.",
+          clubDiscountRates.doctors.total,
+          `${clubDiscountRates.doctors.total}% off the total after any rescue benefit.`,
         );
       else
         note(
@@ -540,8 +657,8 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           paidIndexes().filter(
             (index) => lines[index].id !== "trip-cancellation-shortening",
           ),
-          20,
-          "20% off the total excluding cancellation.",
+          clubDiscountRates.adif.migdalTotal,
+          `${clubDiscountRates.adif.migdalTotal}% off the total excluding cancellation.`,
         );
       else
         note(
@@ -551,26 +668,130 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       break;
     case "teachers": {
       restoreThirdParty();
-      gift("baggage", "כיסוי כבודה במתנה", undefined, input.departure, firstDaysEnd(8));
-      if (duration > 8)
-        note("conditional", "Baggage after the free days is included only for passengers who selected it; other passengers have no quoted baggage after day 8.");
-      const daysCalculated = dayBenefits(8, 0, "Teachers");
-      if (daysCalculated && duration > 8)
+      gift(
+        "baggage",
+        "כיסוי כבודה במתנה",
+        undefined,
+        input.departure,
+        firstDaysEnd(clubDiscountRates.teachers.freeBaseDays),
+      );
+      if (duration > clubDiscountRates.teachers.freeBaseDays)
+        note(
+          "conditional",
+          "Baggage after the free days is included only for passengers who selected it; other passengers have no quoted baggage after day 8.",
+        );
+      const daysCalculated = dayBenefits(
+        clubDiscountRates.teachers.freeBaseDays,
+        0,
+        "Teachers",
+      );
+      if (daysCalculated && duration > clubDiscountRates.teachers.freeBaseDays)
         percent(
           indexes(["base", "baggage"]),
-          15,
-          "15% off remaining base and selected baggage from day 9.",
+          clubDiscountRates.teachers.dayNine,
+          `${clubDiscountRates.teachers.dayNine}% off remaining base and selected baggage from day 9.`,
         );
       let otherAddonsUnimplemented = false;
       if (duration > 8) {
         const supported: Record<ClubInsurerId, string[]> = {
-          harel: ["phone", "laptop", "cancellation", "medical", "pregnancy", "extremeSports", "ski", "competitiveSports", "rentalCar", "valuableItem", "personalAccident", "extremeSportsAccident", "cancellation10k", "bicycle2500", "bicycle4500", "bicycle6000"],
-          menora: ["phone", "laptop", "cancellation", "medical", "pregnancy", "extremeSports", "ski", "rentalCar"],
-          clal: ["rescue", "devices", "cancellation", "medical", "pregnancy", "extremeSports", "ski", "competitiveSports", "competitiveSports2", "rentalCar"],
-          phoenix: ["phone", "laptop", "cancellation", "medical", "pregnancy", "extremeSports", "ski", "competitiveSports", "rentalCar", "camera", "experienceTicket", "israelMedical", "rentalCarJeep"],
-          passportcard: ["phone", "laptop", "camera", "cancellation", "medical", "pregnancy", "extremeSports", "ski", "rentalCar", "valuableItem", "phone1600", "laptop1500", "laptop2000", "personalAccident", "operationalCancellation"],
-          direct: ["rescue", "tripShortening", "cancellation", "extremeSports", "ski", "rentalCar", "competitiveSports", "pregnancy", "phone", "laptop", "medical", "basicUpgrade", "specialPreexistingCondition"],
-          migdal: ["phone-gps", "tablet-laptop", "pregnancy", "extreme-sports", "winter-sports", "competitive-sports", "trip-cancellation-shortening", "rental-car-deductible", "preexisting-condition"],
+          harel: [
+            "phone",
+            "laptop",
+            "cancellation",
+            "medical",
+            "pregnancy",
+            "extremeSports",
+            "ski",
+            "competitiveSports",
+            "rentalCar",
+            "valuableItem",
+            "personalAccident",
+            "extremeSportsAccident",
+            "cancellation10k",
+            "bicycle2500",
+            "bicycle4500",
+            "bicycle6000",
+          ],
+          menora: [
+            "phone",
+            "laptop",
+            "cancellation",
+            "medical",
+            "pregnancy",
+            "extremeSports",
+            "ski",
+            "rentalCar",
+          ],
+          clal: [
+            "rescue",
+            "devices",
+            "cancellation",
+            "medical",
+            "pregnancy",
+            "extremeSports",
+            "ski",
+            "competitiveSports",
+            "competitiveSports2",
+            "rentalCar",
+          ],
+          phoenix: [
+            "phone",
+            "laptop",
+            "cancellation",
+            "medical",
+            "pregnancy",
+            "extremeSports",
+            "ski",
+            "competitiveSports",
+            "rentalCar",
+            "camera",
+            "experienceTicket",
+            "israelMedical",
+            "rentalCarJeep",
+          ],
+          passportcard: [
+            "phone",
+            "laptop",
+            "camera",
+            "cancellation",
+            "medical",
+            "pregnancy",
+            "extremeSports",
+            "ski",
+            "rentalCar",
+            "valuableItem",
+            "phone1600",
+            "laptop1500",
+            "laptop2000",
+            "personalAccident",
+            "operationalCancellation",
+          ],
+          direct: [
+            "rescue",
+            "tripShortening",
+            "cancellation",
+            "extremeSports",
+            "ski",
+            "rentalCar",
+            "competitiveSports",
+            "pregnancy",
+            "phone",
+            "laptop",
+            "medical",
+            "basicUpgrade",
+            "specialPreexistingCondition",
+          ],
+          migdal: [
+            "phone-gps",
+            "tablet-laptop",
+            "pregnancy",
+            "extreme-sports",
+            "winter-sports",
+            "competitive-sports",
+            "trip-cancellation-shortening",
+            "rental-car-deductible",
+            "preexisting-condition",
+          ],
         };
         for (const index of paidIndexes().filter(
           (index) => !["base", "baggage"].includes(lines[index].id),
@@ -589,10 +810,11 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
             continue;
           }
           let coverageDays = duration;
-          let eligibleDays = duration - 8;
+          let eligibleDays = duration - clubDiscountRates.teachers.freeBaseDays;
           if (
             ["ski", "winter-sports"].includes(id) ||
-            (["extremeSports", "extreme-sports"].includes(id) && insurerId !== "passportcard")
+            (["extremeSports", "extreme-sports"].includes(id) &&
+              insurerId !== "passportcard")
           ) {
             const isSki = ["ski", "winter-sports"].includes(id);
             const start = Date.parse(
@@ -617,7 +839,8 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
               );
               continue;
             }
-            const dayNine = departure + 8 * 86_400_000;
+            const dayNine =
+              departure + clubDiscountRates.teachers.freeBaseDays * 86_400_000;
             coverageDays = (end - start) / 86_400_000 + 1;
             eligibleDays = Math.max(
               0,
@@ -630,10 +853,15 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
               insurerId === "phoenix") ||
             (insurerId === "direct" && id === "pregnancy");
           const cappedPremium =
-            (insurerId === "harel" && ["competitiveSports", "rentalCar"].includes(id)) ||
+            (insurerId === "harel" &&
+              ["competitiveSports", "rentalCar"].includes(id)) ||
             (insurerId === "phoenix" && id === "cancellation") ||
-            (insurerId === "passportcard" && ["phone", "cancellation"].includes(id)) ||
-            (insurerId === "migdal" && ["competitive-sports", "trip-cancellation-shortening"].includes(id));
+            (insurerId === "passportcard" &&
+              ["phone", "cancellation"].includes(id)) ||
+            (insurerId === "migdal" &&
+              ["competitive-sports", "trip-cancellation-shortening"].includes(
+                id,
+              ));
           if (
             !Number.isInteger(coverageDays) ||
             coverageDays <= 0 ||
@@ -650,8 +878,12 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           }
           apply(
             [index],
-            Math.round((amount * eligibleDays * 0.15) / coverageDays),
-            `15% off ${id} for covered days from day 9.`,
+            Math.round(
+              (amount * eligibleDays * clubDiscountRates.teachers.dayNine) /
+                100 /
+                coverageDays,
+            ),
+            `${clubDiscountRates.teachers.dayNine}% off ${id} for covered days from day 9.`,
           );
         }
       }
@@ -659,7 +891,7 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       if (holder < 0) {
         note(
           "unimplemented",
-          "The additional-traveler 15% benefit cannot be calculated without an adult card holder.",
+          `The additional-traveler ${clubDiscountRates.teachers.additionalTravelers}% benefit cannot be calculated without an adult card holder.`,
         );
       } else {
         let additionalAdults = 0;
@@ -699,7 +931,9 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
             return { originalPassenger, remainingPassenger };
           });
           const paid = lines.flatMap((line, index) =>
-            !line.includedInBase && !line.id.startsWith("club-gift-") ? [index] : [],
+            !line.includedInBase && !line.id.startsWith("club-gift-")
+              ? [index]
+              : [],
           );
           const passengerLine = (quote: ClubQuote, id: string) =>
             quote.priceLines
@@ -707,12 +941,25 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
               .reduce((sum, line) => sum + cents(line.amount), 0) ?? 0;
           const allocatedRemaining = paid.map((index) => {
             const id = lines[index].id;
-            const originalAmounts = passengerQuotes.map((passenger) => passengerLine(passenger.originalPassenger, id));
-            const amounts = passengerQuotes.map((passenger) => passengerLine(passenger.remainingPassenger, id));
-            let difference = cents(lines[index].amount) - amounts.reduce((sum, amount) => sum + amount, 0);
+            const originalAmounts = passengerQuotes.map((passenger) =>
+              passengerLine(passenger.originalPassenger, id),
+            );
+            const amounts = passengerQuotes.map((passenger) =>
+              passengerLine(passenger.remainingPassenger, id),
+            );
+            let difference =
+              cents(lines[index].amount) -
+              amounts.reduce((sum, amount) => sum + amount, 0);
             if (Math.abs(difference) > passengerQuotes.length) return null;
-            for (let passengerIndex = 0; passengerIndex < amounts.length && difference !== 0; passengerIndex++) {
-              if (difference > 0 && amounts[passengerIndex] < originalAmounts[passengerIndex]) {
+            for (
+              let passengerIndex = 0;
+              passengerIndex < amounts.length && difference !== 0;
+              passengerIndex++
+            ) {
+              if (
+                difference > 0 &&
+                amounts[passengerIndex] < originalAmounts[passengerIndex]
+              ) {
                 amounts[passengerIndex]++;
                 difference--;
               } else if (difference < 0 && amounts[passengerIndex] > 0) {
@@ -740,11 +987,13 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
                   0,
                 ) === cents(original.priceLines?.[index].amount ?? 0)
               );
-            }) && allocatedRemaining.every((amounts) => amounts !== null);
+            }) &&
+            allocatedRemaining.every((amounts) => amounts !== null);
           if (reconstructable) {
             const eligibleAmounts = allocatedRemaining.map((amounts) =>
               (amounts ?? []).reduce(
-                (sum, amount, passengerIndex) => sum + (eligiblePassengers[passengerIndex] ? amount : 0),
+                (sum, amount, passengerIndex) =>
+                  sum + (eligiblePassengers[passengerIndex] ? amount : 0),
                 0,
               ),
             );
@@ -754,33 +1003,76 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
             );
             apply(
               paid,
-              Math.round(eligibleTotal * 0.15),
-              "15% off eligible additional travelers' remaining insurance premiums.",
+              Math.round(
+                (eligibleTotal *
+                  clubDiscountRates.teachers.additionalTravelers) /
+                  100,
+              ),
+              `${clubDiscountRates.teachers.additionalTravelers}% off eligible additional travelers' remaining insurance premiums.`,
               eligibleAmounts,
             );
           } else
             note(
               "unimplemented",
-              "The additional-traveler 15% benefit is not calculated because passenger-level remaining premiums cannot be reconstructed exactly.",
+              `The additional-traveler ${clubDiscountRates.teachers.additionalTravelers}% benefit is not calculated because passenger-level remaining premiums cannot be reconstructed exactly.`,
             );
         }
       }
       if (flags.clubCardConfirmed)
         percent(
           paidIndexes(),
-          5,
-          "Extra 5% off the remaining quote with a confirmed club card.",
+          clubDiscountRates.teachers.confirmedClubCard,
+          `Extra ${clubDiscountRates.teachers.confirmedClubCard}% off the remaining quote with a confirmed club card.`,
         );
       else
         note(
           "conditional",
-          "An extra 5% off the remaining quote requires a confirmed club card.",
+          `An extra ${clubDiscountRates.teachers.confirmedClubCard}% off the remaining quote requires a confirmed club card.`,
         );
       break;
     }
+    case "behatzda":
+      if (insurerId === "clal") {
+        percent(
+          paidIndexes().filter((index) => lines[index].id !== "extremeSports"),
+          clubDiscountRates.behatzda.clalTotal,
+          `${clubDiscountRates.behatzda.clalTotal}% off the total excluding selected extreme sports.`,
+        );
+        free(["extremeSports"], "Selected extreme sports premium is free.");
+        gift("extreme-sports", "כיסוי ספורט אתגרי במתנה לכל הנוסעים");
+      } else if (insurerId === "phoenix") {
+        percent(
+          paidIndexes(),
+          clubDiscountRates.behatzda.phoenixTotal,
+          `${clubDiscountRates.behatzda.phoenixTotal}% off the total.`,
+        );
+        free(["baggage"], "Selected baggage premium is free.");
+        gift("baggage", "כיסוי כבודה במתנה לכל הנוסעים");
+      } else if (insurerId === "harel") {
+        restoreRescue();
+        percent(
+          paidIndexes(),
+          clubDiscountRates.behatzda.harelTotal,
+          `${clubDiscountRates.behatzda.harelTotal}% off the total after the rescue benefit.`,
+        );
+        percent(
+          indexes(["extremeSports"]),
+          clubDiscountRates.behatzda.harelExtremeSports,
+          `${clubDiscountRates.behatzda.harelExtremeSports}% off the remaining extreme sports premium.`,
+        );
+      } else {
+        note(
+          "not_applicable",
+          "Behatzda benefits are specified only for Harel, Clal, and Phoenix.",
+        );
+      }
+      break;
     case "mami": {
       if (insurerId !== "menora") {
-        note("not_applicable", "The MAMI base discount applies only to Menora.");
+        note(
+          "not_applicable",
+          "The MAMI base discount applies only to Menora.",
+        );
         break;
       }
       const singleQuotes = input.ages.map((age, index) =>
@@ -817,8 +1109,8 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
         );
         apply(
           indexes(["base"]),
-          Math.round(adultBase * 0.15),
-          "15% off the base premium for passengers aged 18 or older.",
+          Math.round((adultBase * clubDiscountRates.mami.adultBase) / 100),
+          `${clubDiscountRates.mami.adultBase}% off the base premium for passengers aged 18 or older.`,
         );
       }
       break;
@@ -889,27 +1181,47 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
             );
         }
         if (input.selectedAddons.includes("extremeSports")) {
-          const passengerQuotes = input.ages.map((age) => quoteFor("migdal", {
-            ...input,
-            ages: [age],
-            planSelectionAges: input.planSelectionAges ?? input.ages,
-            selectedAddons: ["extremeSports"],
-            passengerSelections: undefined,
-            baggagePassengerCount: 0,
-          }));
-          const premiums = passengerQuotes.map((quote) =>
-            quote.priceLines?.filter((line) => line.id === "extreme-sports")
-              .reduce((sum, line) => sum + cents(line.amount), 0) ?? 0,
+          const passengerQuotes = input.ages.map((age) =>
+            quoteFor("migdal", {
+              ...input,
+              ages: [age],
+              planSelectionAges: input.planSelectionAges ?? input.ages,
+              selectedAddons: ["extremeSports"],
+              passengerSelections: undefined,
+              baggagePassengerCount: 0,
+            }),
+          );
+          const premiums = passengerQuotes.map(
+            (quote) =>
+              quote.priceLines
+                ?.filter((line) => line.id === "extreme-sports")
+                .reduce((sum, line) => sum + cents(line.amount), 0) ?? 0,
           );
           const sportsIndexes = indexes(["extreme-sports"]);
-          if (passengerQuotes.some((quote) => quote.error || quote.price === null) ||
-              premiums.reduce((sum, amount) => sum + amount, 0) !==
-                sportsIndexes.reduce((sum, index) => sum + cents(lines[index].amount), 0))
-            note("unimplemented", "The eligible extreme sports premium could not be calculated exactly.");
+          if (
+            passengerQuotes.some(
+              (quote) => quote.error || quote.price === null,
+            ) ||
+            premiums.reduce((sum, amount) => sum + amount, 0) !==
+              sportsIndexes.reduce(
+                (sum, index) => sum + cents(lines[index].amount),
+                0,
+              )
+          )
+            note(
+              "unimplemented",
+              "The eligible extreme sports premium could not be calculated exactly.",
+            );
           else
-            apply(sportsIndexes, premiums.reduce((sum, amount, index) =>
-              sum + (eligibleBaggageIndexes.includes(index) ? amount : 0), 0),
-              "Selected extreme sports premium is free for baggage purchasers, subject to verification.");
+            apply(
+              sportsIndexes,
+              premiums.reduce(
+                (sum, amount, index) =>
+                  sum + (eligibleBaggageIndexes.includes(index) ? amount : 0),
+                0,
+              ),
+              "Selected extreme sports premium is free for baggage purchasers, subject to verification.",
+            );
         }
       }
       break;
@@ -923,7 +1235,13 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       }
       const rescueDiscounted = restoreRescue();
       if (flags.calConfirmed) {
-        dayBenefits(5, 0, "Hitechzone", rescueDiscounted, false);
+        dayBenefits(
+          clubDiscountRates.hitechzone.freeBaseDays,
+          0,
+          "Hitechzone",
+          rescueDiscounted,
+          false,
+        );
       } else
         note(
           "conditional",
@@ -932,8 +1250,8 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       restoreThirdParty();
       percent(
         indexes(["extremeSports"]),
-        50,
-        "50% off selected extreme sports.",
+        clubDiscountRates.hitechzone.extremeSports,
+        `${clubDiscountRates.hitechzone.extremeSports}% off selected extreme sports.`,
       );
       break;
     }
@@ -945,13 +1263,26 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           note("not_applicable", "Diners/cal requires at least one adult.");
           break;
         }
-        const eligible = childIndex < 0 ? [adultIndex] : [adultIndex, childIndex];
-        note("conditional", childIndex < 0
-          ? `Diners/cal applies to the first adult only: passenger ${adultIndex + 1}.`
-          : `Diners/cal applies to the first adult and first child only: passengers ${adultIndex + 1} and ${childIndex + 1}.`);
-        gift("baggage", "כיסוי כבודה במתנה", eligible, input.departure, firstDaysEnd(5));
-        if (duration > 5)
-          note("conditional", "Baggage after the free days is included only for passengers who selected it; other passengers have no quoted baggage after day 5.");
+        const eligible =
+          childIndex < 0 ? [adultIndex] : [adultIndex, childIndex];
+        note(
+          "conditional",
+          childIndex < 0
+            ? `Diners/cal applies to the first adult only: passenger ${adultIndex + 1}.`
+            : `Diners/cal applies to the first adult and first child only: passengers ${adultIndex + 1} and ${childIndex + 1}.`,
+        );
+        gift(
+          "baggage",
+          "כיסוי כבודה במתנה",
+          eligible,
+          input.departure,
+          firstDaysEnd(clubDiscountRates.dinersCal.freeBaseDays),
+        );
+        if (duration > clubDiscountRates.dinersCal.freeBaseDays)
+          note(
+            "conditional",
+            "Baggage after the free days is included only for passengers who selected it; other passengers have no quoted baggage after day 5.",
+          );
         const prefixBase = (days: number) => {
           const date = new Date(`${input.departure}T00:00:00Z`);
           date.setUTCDate(date.getUTCDate() + days - 1);
@@ -963,24 +1294,71 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
             selectedAddons: [],
           });
         };
-        const freeDays = Math.min(duration, 5);
-        const discountedDays = Math.min(duration, 10);
+        const freeDays = Math.min(
+          duration,
+          clubDiscountRates.dinersCal.freeBaseDays,
+        );
+        const discountedDays = Math.min(
+          duration,
+          clubDiscountRates.dinersCal.discountThroughDay,
+        );
         const freeBase = prefixBase(freeDays);
         const throughBase = prefixBase(discountedDays);
-        if (freeBase.basePremium === undefined || throughBase.basePremium === undefined || freeBase.error || throughBase.error) {
-          note("unimplemented", "Diners/cal: the eligible passengers' base premium could not be calculated.");
+        if (
+          freeBase.basePremium === undefined ||
+          throughBase.basePremium === undefined ||
+          freeBase.error ||
+          throughBase.error
+        ) {
+          note(
+            "unimplemented",
+            "Diners/cal: the eligible passengers' base premium could not be calculated.",
+          );
           break;
         }
-        apply(indexes(["base"]), cents(freeBase.basePremium), `Diners/cal: base days 1-${freeDays} free for eligible passengers.`);
+        apply(
+          indexes(["base"]),
+          cents(freeBase.basePremium),
+          `Diners/cal: base days 1-${freeDays} free for eligible passengers.`,
+        );
         if (discountedDays > freeDays)
-          apply(indexes(["base"]), Math.round((cents(throughBase.basePremium) - cents(freeBase.basePremium)) * 0.1), `Diners/cal: 10% off base days ${freeDays + 1}-${discountedDays}.`);
+          apply(
+            indexes(["base"]),
+            Math.round(
+              ((cents(throughBase.basePremium) - cents(freeBase.basePremium)) *
+                clubDiscountRates.dinersCal.daySixToTen) /
+                100,
+            ),
+            `Diners/cal: ${clubDiscountRates.dinersCal.daySixToTen}% off base days ${freeDays + 1}-${discountedDays}.`,
+          );
         if (input.selectedAddons.includes("baggage")) {
-          const selected = input.passengerSelections?.baggage ?? (input.baggagePassengerCount ? input.ages.map((_, index) => index).slice(0, input.baggagePassengerCount) : input.ages.map((_, index) => index));
-          const coveredCount = eligible.filter((index) => selected.includes(index)).length;
+          const selected =
+            input.passengerSelections?.baggage ??
+            (input.baggagePassengerCount
+              ? input.ages
+                  .map((_, index) => index)
+                  .slice(0, input.baggagePassengerCount)
+              : input.ages.map((_, index) => index));
+          const coveredCount = eligible.filter((index) =>
+            selected.includes(index),
+          ).length;
           const daily = 39 * coveredCount;
-          apply(indexes(["baggage"]), daily * freeDays, `Diners/cal: selected baggage days 1-${freeDays} free.`);
+          apply(
+            indexes(["baggage"]),
+            daily * freeDays,
+            `Diners/cal: selected baggage days 1-${freeDays} free.`,
+          );
           if (discountedDays > freeDays)
-            apply(indexes(["baggage"]), Math.round(daily * (discountedDays - freeDays) * 0.1), `Diners/cal: 10% off selected baggage days ${freeDays + 1}-${discountedDays}.`);
+            apply(
+              indexes(["baggage"]),
+              Math.round(
+                (daily *
+                  (discountedDays - freeDays) *
+                  clubDiscountRates.dinersCal.daySixToTen) /
+                  100,
+              ),
+              `Diners/cal: ${clubDiscountRates.dinersCal.daySixToTen}% off selected baggage days ${freeDays + 1}-${discountedDays}.`,
+            );
         }
       } else
         note(
@@ -997,17 +1375,19 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
       else if (flags.elalEligible === true) {
         apply(
           paidIndexes(),
-          1000,
-          "$10 El Al discount, capped at the quote price.",
+          clubDiscountRates.elal.discountUsd * 100,
+          `$${clubDiscountRates.elal.discountUsd} El Al discount, capped at the quote price.`,
         );
-        note("conditional", "The El Al discount requires a flight ticket purchased from El Al.");
-      }
-      else if (flags.elalEligible === false)
+        note(
+          "conditional",
+          "The El Al discount requires a flight ticket purchased from El Al.",
+        );
+      } else if (flags.elalEligible === false)
         note("not_applicable", "El Al eligibility was not met.");
       else
         note(
           "conditional",
-          "The $10 El Al discount requires eligibility confirmation.",
+          `The $${clubDiscountRates.elal.discountUsd} El Al discount requires eligibility confirmation.`,
         );
       break;
     default:

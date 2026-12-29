@@ -1,9 +1,66 @@
-import type {
-  ClubBenefits,
-} from "@/lib/club-benefits";
+import type { ClubBenefits } from "@/lib/club-benefits";
 import { clubs } from "@/lib/club-selection";
 
 function translate(message: string): string {
+  const discount = message.match(/^(?:Extra )?(\d+)% off (.+)$/);
+  if (discount) {
+    const [, rate, scope] = discount;
+    if (scope === "remaining paid add-ons.")
+      return `הנחה של ${rate}% מיתרת ההרחבות בתשלום.`;
+    if (scope === "the total.") return `הנחה של ${rate}% מהסכום הכולל.`;
+    if (scope === "the total after the rescue benefit.")
+      return `הנחה של ${rate}% מהסכום לאחר הטבת החילוץ.`;
+    if (scope === "the total after any rescue benefit.")
+      return `הנחה של ${rate}% מהסכום לאחר הטבת חילוץ, ככל שחלה.`;
+    if (scope === "the total excluding cancellation.")
+      return `הנחה של ${rate}% מהסכום ללא ביטול נסיעה.`;
+    if (scope === "the total excluding selected extreme sports.")
+      return `הנחה של ${rate}% מיתרת דמי הביטוח, ללא פרמיית ספורט אתגרי שנבחרה.`;
+    if (scope === "the remaining extreme sports premium.")
+      return `הנחה של ${rate}% מיתרת פרמיית ספורט אתגרי.`;
+    if (scope === "selected extreme sports.")
+      return `הנחה של ${rate}% על ספורט אתגרי שנבחר.`;
+    if (scope === "the remaining base premium for trips over 14 days.")
+      return `הנחה של ${rate}% מיתרת פרמיית הבסיס לנסיעות מעל 14 ימים.`;
+    if (scope === "remaining base and selected baggage from day 9.")
+      return `הנחה של ${rate}% מיתרת הבסיס והכבודה שנבחרה מהיום התשיעי.`;
+    if (scope === "the base premium for passengers aged 18 or older.")
+      return `הנחה של ${rate}% מפרמיית הבסיס לנוסעים מגיל 18.`;
+    if (
+      scope === "eligible additional travelers' remaining insurance premiums."
+    )
+      return `הנחה של ${rate}% על יתרת דמי הביטוח של הנוסעים הנוספים הזכאים.`;
+    if (scope === "the remaining quote with a confirmed club card.")
+      return `הנחה נוספת של ${rate}% מיתרת ההצעה לפי אישור כרטיס המועדון.`;
+    const coveredDays = scope.match(/^(.+) for covered days from day 9\.$/);
+    if (coveredDays)
+      return `הנחה של ${rate}% על ההרחבה עבור ימי הכיסוי החל מהיום התשיעי.`;
+  }
+  const cardDiscount = message.match(
+    /^An extra (\d+)% off the remaining quote requires a confirmed club card\.$/,
+  );
+  if (cardDiscount)
+    return `הנחה נוספת של ${cardDiscount[1]}% מיתרת ההצעה דורשת אישור כרטיס מועדון.`;
+  const elAlDiscount = message.match(
+    /^\$(\d+) El Al discount, capped at the quote price\.$/,
+  );
+  if (elAlDiscount)
+    return `הנחת אל על בסך ${elAlDiscount[1]} דולר, עד למחיר ההצעה.`;
+  const elAlEligibility = message.match(
+    /^The \$(\d+) El Al discount requires eligibility confirmation\.$/,
+  );
+  if (elAlEligibility)
+    return `הנחת אל על בסך ${elAlEligibility[1]} דולר מחייבת אישור זכאות.`;
+  const missingAdultDiscount = message.match(
+    /^The additional-traveler (\d+)% benefit cannot be calculated without an adult card holder\.$/,
+  );
+  if (missingAdultDiscount)
+    return `לא ניתן לחשב את הטבת ${missingAdultDiscount[1]}% לנוסעים נוספים ללא בעל כרטיס בגיר.`;
+  const unreconstructableTravelerDiscount = message.match(
+    /^The additional-traveler (\d+)% benefit is not calculated because passenger-level remaining premiums cannot be reconstructed exactly\.$/,
+  );
+  if (unreconstructableTravelerDiscount)
+    return `לא ניתן לשחזר במדויק את יתרת הפרמיה לכל נוסע, ולכן הטבת ${unreconstructableTravelerDiscount[1]}% לנוסעים נוספים לא חושבה.`;
   const exact: Record<string, string> = {
     "The quote does not match the current pricing engine or has inconsistent line items; no club discounts were calculated.":
       "ההצעה אינה תואמת למחשבון או שפירוט המחיר אינו עקבי; לא חושבו הנחות מועדון.",
@@ -43,13 +100,10 @@ function translate(message: string): string {
       "חושבו תעריפי מגדל לחברי מועדון מכבי.",
     "Hever benefits are specified only for PassportCard and Phoenix.":
       "הטבות חבר חלות בפספורטכארד ובהפניקס בלבד.",
-    "15% off remaining paid add-ons.": "הנחה של 15% מיתרת ההרחבות בתשלום.",
-    "25% off the total.": "הנחה של 25% מהסכום הכולל.",
-    "22% off the total.": "הנחה של 22% מהסכום הכולל.",
-    "15% off the total after the rescue benefit.":
-      "הנחה של 15% מהסכום לאחר הטבת החילוץ.",
-    "50% off the remaining extreme sports premium.":
-      "הנחה של 50% מיתרת פרמיית ספורט אתגרי.",
+    "Selected extreme sports premium is free.":
+      "פרמיית הספורט האתגרי שנבחרה ללא תשלום.",
+    "Behatzda benefits are specified only for Harel, Clal, and Phoenix.":
+      "הטבות בהצדעה מוגדרות בהראל, בכלל ובהפניקס בלבד.",
     "Selected baggage premium is free.": "פרמיית הכבודה שנבחרה ללא תשלום.",
     "Cancellation gift coverage dates and expiry require confirmation with the insurer.":
       "תקופת כיסוי הביטול במתנה מחייבת אימות מול חברת הביטוח.",
@@ -61,36 +115,16 @@ function translate(message: string): string {
       "לאחר חמשת ימי המתנה, כבודה כלולה רק לנוסעים שעבורם נבחרה ההרחבה.",
     "The eligible extreme sports premium could not be calculated exactly.":
       "לא ניתן לחשב במדויק את פרמיית הספורט האתגרי הזכאית להטבה.",
-    "19% off the remaining base premium for trips over 14 days.":
-      "הנחה של 19% מיתרת פרמיית הבסיס לנסיעות מעל 14 ימים.",
-    "20% off the total after any rescue benefit.":
-      "הנחה של 20% מהסכום לאחר הטבת חילוץ, ככל שחלה.",
-    "20% off the total excluding cancellation.":
-      "הנחה של 20% מהסכום ללא ביטול נסיעה.",
     "Free baggage days apply only to baggage already selected in the quote; coverage was not added for other passengers.":
       "ימי כבודה ללא תשלום חלים רק על הכבודה שנבחרה; לא נוסף כיסוי לנוסעים אחרים.",
     "Teachers additional-traveler benefit: the card holder and all eligible additional travelers must be family. The first adult is the card holder; up to one other adult and all children under 18 are eligible.":
       "ההטבה לנוסעים נוספים מיועדת לבני משפחה בלבד. הבגיר הראשון נחשב בעל הכרטיס; זכאי בגיר נוסף אחד, ועד שני בגירים בסך הכול, וילדיהם מתחת לגיל 18 ללא הגבלת מספר.",
-    "15% off remaining base and selected baggage from day 9.":
-      "הנחה של 15% מיתרת הבסיס והכבודה שנבחרה מהיום התשיעי.",
     "The day-nine discount for other add-ons is not calculated: daily allocation of capped or flat premiums needs clarification.":
       "הנחת היום התשיעי להרחבות אחרות לא חושבה; אופן חלוקת הפרמיות דורש בירור.",
     "The additional-traveler 15% benefit is not calculated because its scope and overlap with the day-nine discount need clarification.":
       "הטבת 15% לנוסעים נוספים לא חושבה; היקפה והחפיפה עם הנחת היום התשיעי דורשים בירור.",
-    "The additional-traveler 15% benefit cannot be calculated without an adult card holder.":
-      "לא ניתן לחשב את הטבת הנוסעים הנוספים ללא בעל כרטיס בגיר.",
-    "The additional-traveler 15% benefit is not calculated because passenger-level remaining premiums cannot be reconstructed exactly.":
-      "לא ניתן לחשב במדויק את יתרת הפרמיה לכל נוסע, ולכן הנחת הנוסעים הנוספים לא חושבה.",
-    "15% off eligible additional travelers' remaining insurance premiums.":
-      "הנחה של 15% על יתרת דמי הביטוח של הנוסעים הנוספים הזכאים.",
-    "Extra 5% off the remaining quote with a confirmed club card.":
-      "הנחה נוספת של 5% מיתרת ההצעה לפי אישור כרטיס המועדון.",
-    "An extra 5% off the remaining quote requires a confirmed club card.":
-      "הנחה נוספת של 5% מיתרת ההצעה דורשת אישור כרטיס מועדון.",
     "Adult base premiums cannot be recomputed exactly for this quote.":
       "לא ניתן לחשב במדויק את פרמיות הבסיס למבוגרים בהצעה זו.",
-    "15% off the base premium for passengers aged 18 or older.":
-      "הנחה של 15% מפרמיית הבסיס לנוסעים מגיל 18.",
     "Purchase of baggage is required for the uniq bonus; no bonus coverage was added.":
       "הטבת uniq דורשת רכישת כבודה; לא נוסף כיסוי במסגרת ההטבה.",
     "Baggage may entitle the purchaser to extreme sports, phone and laptop coverage; eligibility and inclusion must be verified. No coverage was added.":
@@ -101,30 +135,37 @@ function translate(message: string): string {
       "פרמיית ספורט אתגרי שנבחרה לרוכשי כבודה ללא תשלום, בכפוף לאימות.",
     "Five free base days require confirmation of the cal card.":
       "חמישה ימי בסיס ללא תשלום מחייבים אישור כרטיס כאל.",
-    "50% off selected extreme sports.": "הנחה של 50% על ספורט אתגרי שנבחר.",
     "Baggage benefits apply only to baggage already selected in the quote; coverage was not added for other passengers.":
       "הטבות הכבודה חלות רק על הכבודה שנבחרה; לא נוסף כיסוי לנוסעים אחרים.",
-    "$10 El Al discount, capped at the quote price.":
-      "הנחת אל על בסך 10 דולר, עד למחיר ההצעה.",
     "The El Al discount requires a flight ticket purchased from El Al.":
       "קבלת ההטבה מותנית ברכישת כרטיס טיסה מאל על.",
     "El Al eligibility was not met.": "תנאי הזכאות להטבת אל על לא התקיים.",
-    "The $10 El Al discount requires eligibility confirmation.":
-      "הנחת אל על בסך 10 דולר מחייבת אישור זכאות.",
     "Unknown club; no discount was calculated.":
       "מועדון לא מוכר; לא חושבה הנחה.",
     "Diners/cal requires at least one adult.":
       "הטבת דיינרס/כאל מחייבת לפחות בגיר אחד.",
   };
   if (exact[message]) return exact[message];
-  const dinersAdult = message.match(/^Diners\/cal applies to the first adult only: passenger (\d+)\.$/);
-  if (dinersAdult) return `ההטבה חושבה לבגיר הראשון בלבד: נוסע ${dinersAdult[1]}.`;
-  const dinersPassengers = message.match(/^Diners\/cal applies to the first adult and first child only: passengers (\d+) and (\d+)\.$/);
-  if (dinersPassengers) return `ההטבה חושבה לבגיר ולילד הראשונים בלבד: נוסעים ${dinersPassengers[1]} ו־${dinersPassengers[2]}.`;
-  const dinersFreeBase = message.match(/^Diners\/cal: base days 1-(\d+) free for eligible passengers\.$/);
-  if (dinersFreeBase) return `ימי הבסיס 1-${dinersFreeBase[1]} ללא תשלום לנוסעים הזכאים.`;
-  if (/^15% off .+ for covered days from day 9\.$/.test(message))
-    return "הנחה של 15% על ההרחבה עבור ימי הכיסוי החל מהיום התשיעי.";
+  const dinersAdult = message.match(
+    /^Diners\/cal applies to the first adult only: passenger (\d+)\.$/,
+  );
+  if (dinersAdult)
+    return `ההטבה חושבה לבגיר הראשון בלבד: נוסע ${dinersAdult[1]}.`;
+  const dinersPassengers = message.match(
+    /^Diners\/cal applies to the first adult and first child only: passengers (\d+) and (\d+)\.$/,
+  );
+  if (dinersPassengers)
+    return `ההטבה חושבה לבגיר ולילד הראשונים בלבד: נוסעים ${dinersPassengers[1]} ו־${dinersPassengers[2]}.`;
+  const dinersFreeBase = message.match(
+    /^Diners\/cal: base days 1-(\d+) free for eligible passengers\.$/,
+  );
+  if (dinersFreeBase)
+    return `ימי הבסיס 1-${dinersFreeBase[1]} ללא תשלום לנוסעים הזכאים.`;
+  const coveredDaysDiscount = message.match(
+    /^(\d+)% off .+ for covered days from day 9\.$/,
+  );
+  if (coveredDaysDiscount)
+    return `הנחה של ${coveredDaysDiscount[1]}% על ההרחבה עבור ימי הכיסוי החל מהיום התשיעי.`;
   if (/^Teachers day-nine discount for .+ is not calculated:/.test(message))
     return "לא ניתן לחשב במדויק את הנחת היום התשיעי לאחת ההרחבות; יש לברר את המחיר מול החברה.";
   if (
@@ -148,17 +189,17 @@ function translate(message: string): string {
     const freeDays = text.match(
       /^base days 1-(\d+) free for all passengers\.$/,
     );
-    const baseDiscount = text.match(/^10% off base days (\d+)-(\d+)\.$/);
+    const baseDiscount = text.match(/^(\d+)% off base days (\d+)-(\d+)\.$/);
     const baggageDays = text.match(/^selected baggage days 1-(\d+) free\.$/);
     const baggageDiscount = text.match(
-      /^10% off selected baggage days (\d+)-(\d+)\.$/,
+      /^(\d+)% off selected baggage days (\d+)-(\d+)\.$/,
     );
     if (freeDays) return `ימי בסיס 1-${freeDays[1]} ללא תשלום לכל הנוסעים.`;
     if (baseDiscount)
-      return `הנחה של 10% מימי בסיס ${baseDiscount[1]}-${baseDiscount[2]}.`;
+      return `הנחה של ${baseDiscount[1]}% מימי בסיס ${baseDiscount[2]}-${baseDiscount[3]}.`;
     if (baggageDays) return `ימי כבודה שנבחרה 1-${baggageDays[1]} ללא תשלום.`;
     if (baggageDiscount)
-      return `הנחה של 10% מימי כבודה שנבחרה ${baggageDiscount[1]}-${baggageDiscount[2]}.`;
+      return `הנחה של ${baggageDiscount[1]}% מימי כבודה שנבחרה ${baggageDiscount[2]}-${baggageDiscount[3]}.`;
     if (text.includes("baggage daily"))
       return "לא ניתן לחשב במדויק את מחיר הכבודה היומי.";
     return "לא ניתן לחשב במדויק את התמחור היומי לחברה זו.";
@@ -207,31 +248,36 @@ export default function ClubBenefitsDetails({
           item.message.includes("subject to verification"),
       ) && (
         <p className="mt-2 bg-amber-50 p-2 font-bold text-amber-950">
-          הטבות מותנות דורשות אימות מול חברת הביטוח; המחיר והכיסוי עשויים להשתנות.
+          הטבות מותנות דורשות אימות מול חברת הביטוח; המחיר והכיסוי עשויים
+          להשתנות.
         </p>
       )}
       {benefits.gifts.length > 0 && (
         <div className="mt-3 border-r-4 border-green-600 bg-green-50 p-3 text-green-950">
-          <h4 className="font-bold">כיסויים במתנה בהצעה המשוערת</h4>
+          <h4 className="font-bold">כיסויים במתנה</h4>
           <ul className="mt-2 space-y-2">
             {benefits.gifts.map((gift) => (
               <li key={gift.id}>
                 <strong>{gift.name}</strong>
-                {": "}{gift.passengerIndexes.length === passengerCount
+                {": "}
+                {gift.passengerIndexes.length === passengerCount
                   ? "כל הנוסעים"
-                  : gift.passengerIndexes.map((index) => `נוסע ${index + 1}`).join(", ")}
+                  : gift.passengerIndexes
+                      .map((index) => `נוסע ${index + 1}`)
+                      .join(", ")}
                 {gift.startDate && gift.endDate
                   ? `, ${gift.startDate} עד ${gift.endDate}`
-                  : ", תקופת הכיסוי דורשת אימות"}.
+                  : ""}
+                .
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs">הכיסויים כפופים לאישור חברת הביטוח ולתנאי הפוליסה.</p>
         </div>
       )}
       {benefits.clubId === "teachers" && passengerCount > 1 && (
         <p className="mt-2 font-bold text-amber-900">
-          הטבת נוסעים נוספים מיועדת לבני משפחה בלבד: עד שני בגירים בסך הכול, כולל בעל הכרטיס, וילדיהם מתחת לגיל 18 ללא הגבלת מספר.
+          הטבת נוסעים נוספים מיועדת לבני משפחה בלבד: עד שני בגירים בסך הכול,
+          כולל בעל הכרטיס, וילדיהם מתחת לגיל 18 ללא הגבלת מספר.
         </p>
       )}
       {benefits.messages.length === 0 && (

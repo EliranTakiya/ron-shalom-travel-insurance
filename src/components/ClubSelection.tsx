@@ -1,9 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { clubs, writeClubs, type ClubChoice } from "@/lib/club-selection";
+import { useEffect, useState } from "react";
+import styles from "@/components/club-selection.module.css";
 import type { ClubId } from "@/lib/club-benefits";
+import { type ClubChoice, clubs, writeClubs } from "@/lib/club-selection";
+
+const STORAGE_KEY = "ron-shalom-club-selection";
+const questionClubIds: ClubId[] = ["teachers", "hitechzone", "elal"];
+
+type Answers = Partial<Record<ClubId, boolean>>;
+
+type SavedSelection = {
+  selected?: unknown;
+  answers?: unknown;
+  noClub?: unknown;
+};
 
 export default function ClubSelection({
   tripParams,
@@ -14,11 +26,14 @@ export default function ClubSelection({
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<ClubId[]>([]);
-  const [answers, setAnswers] = useState<Partial<Record<ClubId, boolean>>>({});
+  const [answers, setAnswers] = useState<Answers>({});
+  const [noClub, setNoClub] = useState(false);
   const [questionIndex, setQuestionIndex] = useState<number | null>(null);
   const [missingAdult, setMissingAdult] = useState(false);
-  const questions = selected.filter((id) => ["teachers", "hitechzone", "elal"].includes(id));
-  const club = questionIndex === null ? null : questions[questionIndex];
+  const [restored, setRestored] = useState(false);
+  const questions = selected.filter((id) => questionClubIds.includes(id));
+  const club =
+    questionIndex === null ? null : (questions[questionIndex] ?? null);
   const question =
     club === "teachers"
       ? "האם תרכשו את הביטוח באמצעות כרטיס מועדון ארגון המורים?"
@@ -27,128 +42,245 @@ export default function ClubSelection({
         : club === "elal"
           ? "קבלת ההטבה מותנית ברכישת כרטיס טיסה מאל על. האם להשתמש בהטבה?"
           : "";
-  const submit = (values: Partial<Record<ClubId, boolean>>) => {
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(
+        sessionStorage.getItem(STORAGE_KEY) ?? "null",
+      ) as SavedSelection | null;
+      if (saved) {
+        const validClubs = new Set(clubs.map((item) => item.id));
+        const savedClubs = Array.isArray(saved.selected)
+          ? saved.selected.filter(
+              (id): id is ClubId =>
+                typeof id === "string" && validClubs.has(id as ClubId),
+            )
+          : [];
+        const savedAnswers =
+          saved.answers && typeof saved.answers === "object"
+            ? Object.fromEntries(
+                Object.entries(saved.answers).filter(
+                  ([id, value]) =>
+                    validClubs.has(id as ClubId) && typeof value === "boolean",
+                ),
+              )
+            : {};
+        setSelected(savedClubs);
+        setAnswers(savedAnswers as Answers);
+        setNoClub(saved.noClub === true && savedClubs.length === 0);
+      }
+    } catch {
+      sessionStorage.removeItem(STORAGE_KEY);
+    }
+    setRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ selected, answers, noClub }),
+    );
+    window.dispatchEvent(
+      new CustomEvent("club-selection-updated", {
+        detail: selected.length > 0,
+      }),
+    );
+  }, [answers, noClub, restored, selected]);
+
+  const submit = (values: Answers) => {
     if (!tripParams) return;
     const params = new URLSearchParams(tripParams);
     const choices: ClubChoice[] = selected.map((id) => ({
       club: id,
-      flags: id === "teachers" ? { clubCardConfirmed: values[id] }
-        : id === "hitechzone" ? { calConfirmed: values[id] }
-          : id === "elal" ? { elalEligible: values[id] } : {},
+      flags:
+        id === "teachers"
+          ? { clubCardConfirmed: values[id] }
+          : id === "hitechzone"
+            ? { calConfirmed: values[id] }
+            : id === "elal"
+              ? { elalEligible: values[id] }
+              : {},
     }));
     writeClubs(params, choices);
     router.push(`/results/?${params.toString()}`);
   };
+
   const respond = (value: boolean) => {
     if (questionIndex === null || !club) return;
     const next = { ...answers, [club]: value };
     setAnswers(next);
-    if (questionIndex + 1 < questions.length) setQuestionIndex(questionIndex + 1);
+    const nextQuestionIndex = questions.findIndex(
+      (id, index) => index > questionIndex && next[id] === undefined,
+    );
+    if (nextQuestionIndex >= 0) setQuestionIndex(nextQuestionIndex);
     else {
       setQuestionIndex(null);
       submit(next);
     }
   };
+
+  const continueToQuotes = () => {
+    if (!tripParams || (!selected.length && !noClub)) return;
+    const params = new URLSearchParams(tripParams);
+    const adultAges = (params.get("adultAges") ?? "")
+      .split(",")
+      .filter(Boolean)
+      .map(Number);
+    if (
+      selected.includes("teachers") &&
+      !adultAges.some((age) => Number.isInteger(age) && age >= 18)
+    ) {
+      setMissingAdult(true);
+      return;
+    }
+    const firstUnanswered = questions.findIndex(
+      (id) => answers[id] === undefined,
+    );
+    if (firstUnanswered >= 0) setQuestionIndex(firstUnanswered);
+    else submit(answers);
+  };
+
+  const toggleClub = (id: ClubId) => {
+    setSelected((current) =>
+      current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id],
+    );
+    setNoClub(false);
+    setAnswers({});
+    setQuestionIndex(null);
+  };
+
+  const chooseNoClub = () => {
+    setSelected([]);
+    setAnswers({});
+    setQuestionIndex(null);
+    setNoClub((current) => !current);
+  };
+
   return (
-    <div id="club-member" className="scroll-mt-24 pb-36">
-      <h3 className="text-xl font-bold text-gray-900">בחירת מועדון</h3>
-      <fieldset className="mt-5">
-        <legend className="font-medium text-gray-700">בחרו את כל המועדונים שבהם אתם חברים</legend>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-        {clubs.map((item) => (
-          <label key={item.id} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm sm:gap-3 sm:p-3 sm:text-base">
-            <input className="shrink-0" type="checkbox" checked={selected.includes(item.id)} onChange={(event) => {
-              const next = event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id);
-              setSelected(next);
-              window.dispatchEvent(new CustomEvent("club-selection-updated", { detail: next.length > 0 }));
-              setAnswers({});
-            }} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
-          </label>
-        ))}
+    <section id="club-member" className={styles.selection}>
+      <h3 className={styles.title}>בחירת מועדון</h3>
+      <fieldset className={styles.fieldset}>
+        <legend className={styles.legend}>
+          בחרו את כל המועדונים שבהם אתם חברים
+        </legend>
+        <p className={styles.counter} aria-live="polite" aria-atomic="true">
+          נבחרו {selected.length} מועדונים
+        </p>
+        <div className={styles.grid}>
+          {clubs.map((item) => {
+            const isSelected = selected.includes(item.id);
+            return (
+              <button
+                aria-pressed={isSelected}
+                className={`${styles.clubCard} ${isSelected ? styles.clubCardSelected : ""}`}
+                key={item.id}
+                onClick={() => toggleClub(item.id)}
+                type="button"
+              >
+                <span className={styles.clubName}>{item.name}</span>
+                <span aria-hidden="true" className={styles.checkmark}>
+                  {isSelected ? "✓" : ""}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </fieldset>
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,0.12)] backdrop-blur">
-        <div className="mx-auto grid w-full max-w-5xl gap-2">
-          <button
-            type="button"
-            disabled={!tripParams}
-            onClick={() => {
-              const params = new URLSearchParams(tripParams);
-              const adultAges = (params.get("adultAges") ?? "").split(",").filter(Boolean).map(Number);
-              if (selected.includes("teachers") && !adultAges.some((age) => Number.isInteger(age) && age >= 18)) {
-                setMissingAdult(true);
-                return;
-              }
-              setAnswers({});
-              if (questions.length) setQuestionIndex(0);
-              else submit({});
-            }}
-            className="w-full rounded-xl bg-green-600 py-4 text-lg font-bold text-white transition hover:bg-green-700 disabled:bg-gray-300"
-          >
-            הצג הצעות ביטוח
-          </button>
-          <button
-            type="button"
-            onClick={onBack}
-            className="w-full rounded-xl border border-gray-300 bg-white py-3 font-bold"
-          >
-            חזרה להרחבות
-          </button>
-        </div>
+
+      <button
+        aria-pressed={noClub}
+        className={`${styles.noClub} ${noClub ? styles.noClubSelected : ""}`}
+        onClick={chooseNoClub}
+        type="button"
+      >
+        <span className={styles.clubName}>אינני חבר במועדון</span>
+        <span aria-hidden="true" className={styles.checkmark}>
+          {noClub ? "✓" : ""}
+        </span>
+      </button>
+
+      <div className={styles.actions}>
+        <button
+          className={styles.continueButton}
+          disabled={!tripParams || (!selected.length && !noClub)}
+          onClick={continueToQuotes}
+          type="button"
+        >
+          הצג הצעות ביטוח
+        </button>
+        <button className={styles.backButton} onClick={onBack} type="button">
+          חזרה להרחבות
+        </button>
       </div>
+
       {missingAdult && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4">
-          <section role="dialog" aria-modal="true" aria-labelledby="teacher-adult-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h3 id="teacher-adult-title" className="text-lg font-bold">נדרש בגיר בעל כרטיס</h3>
-            <p className="mt-3 text-gray-700">כדי לקבל הצעה עם הטבת ארגון המורים, אחד הנוסעים חייב להיות בגיר בעל כרטיס.</p>
-            <button type="button" onClick={() => setMissingAdult(false)} className="mt-5 w-full rounded-lg bg-blue-700 p-3 font-bold text-white">הבנתי</button>
+        <div className={styles.modalBackdrop}>
+          <section
+            aria-labelledby="teacher-adult-title"
+            aria-modal="true"
+            className={styles.modal}
+            role="dialog"
+          >
+            <h3 id="teacher-adult-title">נדרש בגיר בעל כרטיס</h3>
+            <p>
+              כדי לקבל הצעה עם הטבת ארגון המורים, אחד הנוסעים חייב להיות בגיר
+              בעל כרטיס.
+            </p>
+            <button
+              className={styles.modalPrimary}
+              onClick={() => setMissingAdult(false)}
+              type="button"
+            >
+              הבנתי
+            </button>
           </section>
         </div>
       )}
+
       {questionIndex !== null && club && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4">
+        <div className={styles.modalBackdrop}>
           <section
-            role="dialog"
-            aria-modal="true"
             aria-labelledby="club-question"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            aria-modal="true"
+            className={styles.modal}
+            role="dialog"
           >
-            <h3 id="club-question" className="text-lg font-bold">
-              {question}
-            </h3>
+            <h3 id="club-question">{question}</h3>
             {club === "elal" && (
-              <p className="mt-2 text-sm text-gray-600">
+              <p>
                 האישור הוא הצהרה בלבד. תנאי הטיסה והזכאות חייבים אימות מול חברת
                 הביטוח.
               </p>
             )}
-            <div className="mt-5 flex gap-3">
+            <div className={styles.modalChoices}>
               <button
-                type="button"
+                className={styles.modalPrimary}
                 onClick={() => respond(true)}
-                className="flex-1 rounded-lg bg-green-600 p-3 font-bold text-white"
+                type="button"
               >
                 כן
               </button>
               <button
-                type="button"
+                className={styles.modalSecondary}
                 onClick={() => respond(false)}
-                className="flex-1 rounded-lg border border-gray-300 p-3 font-bold"
+                type="button"
               >
                 לא
               </button>
             </div>
             <button
-              type="button"
+              className={styles.modalBack}
               onClick={() => setQuestionIndex(null)}
-              className="mt-3 w-full p-2 text-sm underline"
+              type="button"
             >
               חזרה לבחירת מועדון
             </button>
           </section>
         </div>
       )}
-    </div>
+    </section>
   );
 }

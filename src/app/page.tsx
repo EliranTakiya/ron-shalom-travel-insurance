@@ -204,6 +204,7 @@ export default function Home() {
     if (!confirmed) return;
 
     sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem("ron-shalom-club-selection");
     window.dispatchEvent(new CustomEvent("club-selection-updated", { detail: false }));
 
     setDestination("");
