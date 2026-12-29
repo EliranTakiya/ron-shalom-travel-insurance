@@ -6,6 +6,10 @@
   color: #172b3b;
 }
 
+.selectionWithSticky {
+  padding-bottom: 92px;
+}
+
 .title {
   margin: 0;
   font-size: 1.35rem;
@@ -144,6 +148,28 @@
   border: 1px solid #20814f;
   background: #20814f;
   color: #fff;
+}
+
+.stickyActions {
+  position: fixed;
+  z-index: 50;
+  inset-inline: 0;
+  bottom: 0;
+  border-top: 1px solid #e5e7eb;
+  padding: 12px;
+  background: rgb(255 255 255 / 95%);
+  box-shadow: 0 -4px 20px rgb(0 0 0 / 12%);
+  backdrop-filter: blur(8px);
+}
+
+.stickyActions .continueButton {
+  display: block;
+  width: min(100%, 64rem);
+  margin-inline: auto;
+  min-height: 52px;
+  border-radius: 12px;
+  padding-block: 13px;
+  font-size: 1.125rem;
 }
 
 .continueButton:hover:not(:disabled) {

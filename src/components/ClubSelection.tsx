@@ -32,6 +32,7 @@ export default function ClubSelection({
   const [missingAdult, setMissingAdult] = useState(false);
   const [restored, setRestored] = useState(false);
   const questions = selected.filter((id) => questionClubIds.includes(id));
+  const canContinue = Boolean(tripParams && (selected.length || noClub));
   const club =
     questionIndex === null ? null : (questions[questionIndex] ?? null);
   const question =
@@ -160,7 +161,10 @@ export default function ClubSelection({
   };
 
   return (
-    <section id="club-member" className={styles.selection}>
+    <section
+      id="club-member"
+      className={`${styles.selection} ${canContinue ? styles.selectionWithSticky : ""}`}
+    >
       <h3 className={styles.title}>בחירת מועדון</h3>
       <fieldset className={styles.fieldset}>
         <legend className={styles.legend}>
@@ -203,18 +207,32 @@ export default function ClubSelection({
       </button>
 
       <div className={styles.actions}>
-        <button
-          className={styles.continueButton}
-          disabled={!tripParams || (!selected.length && !noClub)}
-          onClick={continueToQuotes}
-          type="button"
-        >
-          הצג הצעות ביטוח
-        </button>
+        {!canContinue && (
+          <button
+            className={styles.continueButton}
+            disabled
+            onClick={continueToQuotes}
+            type="button"
+          >
+            הצג הצעות ביטוח
+          </button>
+        )}
         <button className={styles.backButton} onClick={onBack} type="button">
           חזרה להרחבות
         </button>
       </div>
+
+      {canContinue && (
+        <div className={styles.stickyActions}>
+          <button
+            className={styles.continueButton}
+            onClick={continueToQuotes}
+            type="button"
+          >
+            הצג הצעות ביטוח
+          </button>
+        </div>
+      )}
 
       {missingAdult && (
         <div className={styles.modalBackdrop}>
