@@ -75,7 +75,7 @@ function translate(message: string): string {
     "Migdal rescue is already included at no additional cost.":
       "איתור וחילוץ במגדל כבר כלול ללא תוספת תשלום.",
     "Rescue has no separately calculable premium; confirm the club benefit and coverage with the insurer.":
-      "לא ניתן לחשב בנפרד את פרמיית החילוץ; יש לאמת את ההטבה והכיסוי מול החברה.",
+      "לא ניתן לחשב בנפרד את פרמיית החילוץ.",
     "Third-party coverage was removed; the club benefit does not add it.":
       "כיסוי צד ג׳ הוסר; ההטבה אינה מוסיפה אותו.",
     "Selected third-party coverage: free premium.":
@@ -105,8 +105,6 @@ function translate(message: string): string {
     "Behatzda benefits are specified only for Harel, Clal, and Phoenix.":
       "הטבות בהצדעה מוגדרות בהראל, בכלל ובהפניקס בלבד.",
     "Selected baggage premium is free.": "פרמיית הכבודה שנבחרה ללא תשלום.",
-    "Cancellation gift coverage dates and expiry require confirmation with the insurer.":
-      "תקופת כיסוי הביטול במתנה מחייבת אימות מול חברת הביטוח.",
     "The medical-only gift cannot be separated from the selected broader cancellation premium; that premium remains payable.":
       "הטבת הביטול הרפואי אינה ניתנת להפרדה מהרחבת הביטול הרחבה שנבחרה, ולכן מחירה נשאר לתשלום ויש לבררו מול החברה.",
     "Baggage after the free days is included only for passengers who selected it; other passengers have no quoted baggage after day 8.":
@@ -132,7 +130,7 @@ function translate(message: string): string {
     "Extreme sports cannot be split by passenger through the supported selection API; the bonus was not calculated.":
       "לא ניתן לפצל ספורט אתגרי לפי נוסע; ההטבה לא חושבה.",
     "Selected extreme sports premium is free for baggage purchasers, subject to verification.":
-      "פרמיית ספורט אתגרי שנבחרה לרוכשי כבודה ללא תשלום, בכפוף לאימות.",
+      "פרמיית ספורט אתגרי שנבחרה לרוכשי כבודה ללא תשלום.",
     "Five free base days require confirmation of the cal card.":
       "חמישה ימי בסיס ללא תשלום מחייבים אישור כרטיס כאל.",
     "Baggage benefits apply only to baggage already selected in the quote; coverage was not added for other passengers.":
@@ -177,7 +175,7 @@ function translate(message: string): string {
     /^Selected (phone|laptop) premium for baggage purchasers is free, subject to verification\.$/,
   );
   if (device)
-    return `פרמיית ${device[1] === "phone" ? "טלפון" : "מחשב"} שנבחרה לרוכשי כבודה ללא תשלום, בכפוף לאימות.`;
+    return `פרמיית ${device[1] === "phone" ? "טלפון" : "מחשב"} שנבחרה לרוכשי כבודה ללא תשלום.`;
   const missingDevice = message.match(
     /^The eligible (phone|laptop) premium could not be calculated\.$/,
   );
@@ -220,7 +218,7 @@ export default function ClubBenefitsDetails({
   );
   const statuses = {
     applied: "חושב",
-    conditional: "מותנה באימות",
+    conditional: "מותנה",
     unimplemented: "לא חושב",
     not_applicable: "לא חל",
   };
@@ -240,16 +238,6 @@ export default function ClubBenefitsDetails({
         >
           המחיר משוער והחישוב אינו מלא: חלק מהטבות המועדון לא חושבו. יש לברר מול
           חברת הביטוח.
-        </p>
-      )}
-      {benefits.messages.some(
-        (item) =>
-          item.status === "conditional" ||
-          item.message.includes("subject to verification"),
-      ) && (
-        <p className="mt-2 bg-amber-50 p-2 font-bold text-amber-950">
-          הטבות מותנות דורשות אימות מול חברת הביטוח; המחיר והכיסוי עשויים
-          להשתנות.
         </p>
       )}
       {benefits.gifts.length > 0 && (

@@ -540,10 +540,6 @@ export function calculateClubBenefits<Quote extends ClubQuote>(
           ["operationalCancellation"],
           "Selected operational cancellation premium is free.",
         );
-        note(
-          "conditional",
-          "Cancellation gift coverage dates and expiry require confirmation with the insurer.",
-        );
         percent(
           addonIndexes(),
           clubDiscountRates.hever.passportcardAddons,
